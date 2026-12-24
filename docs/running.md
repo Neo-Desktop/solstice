@@ -556,7 +556,7 @@ solstice media DIR --diskette eject M2
 solstice media DIR status                             # what every drive holds
 ```
 
-`media mk-s38-aipl-floppy TAPE.tap OUT.imd` makes a System/38's AIPL floppy, the installation
+`media mk-s38-aipl-floppy TAPE.tap|TAPE.aws OUT.imd` makes a System/38's AIPL floppy, the installation
 diskette the CPF install starts from, out of the CPF distribution tape, with no machine ([The media](s38.md#the-media)).
 `media mk-blank-diskette FORMAT OUT.imd` makes a blank System/38 diskette, never initialized,
 in format `1`, `2d-256`, `2d-512` or `2d-1k` ([Diskettes are ImageDisk files](s38.md#diskettes-are-imagedisk-files)).

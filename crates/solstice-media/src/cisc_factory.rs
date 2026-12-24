@@ -17,10 +17,11 @@
 //! A load-source page P is sector P + 0x40.
 
 use std::fs::File;
-use std::io::{self, BufReader, Read};
+use std::io::{self, BufReader};
 use std::path::Path;
 
 use solstice_devices::dasd::Store;
+use solstice_formats::tape;
 
 /// The DASD image's sector: 8 header bytes and 512 data.
 pub const SECTOR: usize = 520;
@@ -92,7 +93,8 @@ pub struct TapeLic {
 }
 
 impl TapeLic {
-    /// From the labelled SIMH `.tap` at `tap`: the data file whose HDR1 names `QFILEMCD`.
+    /// From the labelled tape image at `tap` (a SIMH `.tap`, or an AWSTAPE `.aws`): the data file
+    /// whose HDR1 names `QFILEMCD`.
     pub fn from_tape(tap: &Path) -> io::Result<TapeLic> {
         let shown = tap.display().to_string();
         let need = COPYDIR_BASE + SEGDIR_PAGES * 512;
@@ -120,48 +122,34 @@ impl TapeLic {
     }
 }
 
-/// The data of the labelled SIMH `.tap` at `tap`'s file QFILEMCD, up to `need` bytes of it (the
+/// The data of the file QFILEMCD of the labelled tape image at `tap`, up to `need` bytes of it (the
 /// whole file when it is shorter), with the tape's volume serial and the file's name.
 fn qfilemcd(tap: &Path, need: usize) -> io::Result<(String, String, Vec<u8>)> {
     let shown = tap.display().to_string();
     let mut r = BufReader::with_capacity(1 << 16, File::open(tap)?);
-    let size = r.get_ref().metadata()?.len();
-    let mut at = 0u64;
-    let word = |r: &mut BufReader<File>| -> io::Result<u32> {
-        let mut b = [0u8; 4];
-        r.read_exact(&mut b)?;
-        Ok(u32::from_le_bytes(b))
-    };
     let (mut volume, mut file) = (String::new(), None::<String>);
     // QFILEMCD's data: after its HDR1/HDR2 and a tape mark, the blocks up to the next mark
     let mut wanted = false;
     let mut in_data = false;
     let mut data = Vec::new();
-    while at + 4 <= size && data.len() < need {
-        let w = word(&mut r)?;
-        at += 4;
-        if w == 0 {
-            if wanted && in_data {
+    for record in tape::Walker::open(tap)? {
+        let block = match record? {
+            tape::Record::Mark(_) if wanted && in_data => break,
+            tape::Record::Mark(_) => {
+                in_data = wanted;
+                continue;
+            }
+            tape::Record::Data(b) => b,
+        };
+        if in_data {
+            let (off, n) = block.whole(tap)?;
+            data.extend(tape::read_data(&mut r, off, n as usize)?);
+            if data.len() >= need {
                 break;
             }
-            in_data = wanted;
-            continue;
-        }
-        if w == 0xFFFF_FFFF {
-            break;
-        }
-        let n = (w & 0x00FF_FFFF) as usize;
-        if at + n as u64 + 4 > size {
-            return Err(invalid(format!("{shown}: not a SIMH .tap image (record word {w:#010x} at offset {})", at - 4)));
-        }
-        let mut rec = vec![0u8; n];
-        r.read_exact(&mut rec)?;
-        if n & 1 == 1 {
-            r.seek_relative(1)?;
-        }
-        let _ = word(&mut r)?;
-        at += n as u64 + (n & 1) as u64 + 4;
-        if n == 80 && !in_data {
+        } else if block.len() == 80 {
+            let (off, n) = block.whole(tap)?;
+            let rec = tape::read_data(&mut r, off, n as usize)?;
             match &rec[..4] {
                 [0xE5, 0xD6, 0xD3, 0xF1] => volume = text(&rec[4..10]).trim_end().to_string(),
                 [0xC8, 0xC4, 0xD9, 0xF1] => {
@@ -173,10 +161,6 @@ fn qfilemcd(tap: &Path, need: usize) -> io::Result<(String, String, Vec<u8>)> {
                 }
                 _ => {}
             }
-            continue;
-        }
-        if in_data {
-            data.extend_from_slice(&rec);
         }
     }
     let Some(file) = file else {
@@ -517,6 +501,35 @@ mod tests {
         let lic = TapeLic::from_tape(&p).unwrap();
         assert_eq!((lic.level, lic.segdir.len(), &lic.segdir[6..8], lic.volume.as_str(), lic.file.as_str()), (0x0A69, 64 * 512, &[0x07, 0xFC][..], "V3R2", "QFILEMCD"));
         std::fs::remove_file(&p).unwrap();
+    }
+
+    /// The same tape as an AWSTAPE image gives the same.
+    #[test]
+    fn the_segment_directory_comes_from_an_awstape_image_too() {
+        use solstice_formats::tape::{Header, Record, Walker, END, MARK, NEW};
+        let stem = std::env::temp_dir().join(format!("solstice-factory-aws-{}", std::process::id()));
+        let (tap, aws) = (stem.with_extension("tap"), stem.with_extension("aws"));
+        let t = mcd_tape(0);
+        std::fs::write(&tap, &t).unwrap();
+        let (mut a, mut prev) = (Vec::new(), 0u16);
+        for r in Walker::open(&tap).unwrap() {
+            match r.unwrap() {
+                Record::Mark(_) => {
+                    a.extend(Header::encode(0, prev, MARK));
+                    prev = 0;
+                }
+                Record::Data(b) => {
+                    let (off, n) = b.whole(&tap).unwrap();
+                    a.extend(Header::encode(n as u16, prev, NEW | END));
+                    a.extend(&t[off as usize..(off + n) as usize]);
+                    prev = n as u16;
+                }
+            }
+        }
+        std::fs::write(&aws, &a).unwrap();
+        assert_eq!(TapeLic::from_tape(&aws).unwrap(), TapeLic::from_tape(&tap).unwrap());
+        std::fs::remove_file(&tap).unwrap();
+        std::fs::remove_file(&aws).unwrap();
     }
 
     /// A card's load is found through its catalog record and taken from the segment its

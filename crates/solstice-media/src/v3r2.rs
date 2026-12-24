@@ -10,14 +10,12 @@
 //! D IPL places in main store are three: **80700800** (the VLIC
 //! pre-paging bundle), **80700810** (the CAT/MCA page) and **80700820** (the HMC overlay's 64 KB).
 //!
-//! **The container** is SIMH's `.tap` (`solstice-devices`' tape unit reads the same):
-//! `u32 LE length | data | a pad byte when odd | u32 LE length`, a zero word a tape mark; or,
-//! for an image named `.aws`, AWSTAPE's ([`solstice_formats::tape`]), each block one chunk.  A
-//! labelled tape opens `VOL1 HDR1 HDR2 *` (80-byte records, code page 037): the data of file 1
+//! **The container** is SIMH's `.tap` or, for an image named `.aws`, AWSTAPE's, each block one
+//! chunk; the walk is the tape unit's own ([`solstice_formats::tape::Walker`]).  A labelled tape opens `VOL1 HDR1 HDR2 *` (80-byte records, code page 037): the data of file 1
 //! starts after the first tape mark; an unlabelled one starts at record 0.
 
 use std::fs::File;
-use std::io::{self, BufReader, Read, Seek, SeekFrom};
+use std::io::{self, BufReader};
 
 use solstice_devices::dasd::Store;
 use std::path::Path;
@@ -72,89 +70,37 @@ pub struct ImlFile {
     pub volume: Option<String>,
 }
 
-fn word(r: &mut impl Read) -> io::Result<u32> {
-    let mut b = [0u8; 4];
-    r.read_exact(&mut b)?;
-    Ok(u32::from_le_bytes(b))
-}
-
 impl ImlFile {
     /// Read the tape at `path`: its first file's blocks, IMD1 and the load directory.
     pub fn open(path: &Path) -> io::Result<ImlFile> {
-        let f = File::open(path)?;
-        let mut size = f.metadata()?.len();
-        let mut r = BufReader::with_capacity(1 << 16, f);
+        let mut r = BufReader::with_capacity(1 << 16, File::open(path)?);
         // walk the records to the end of the first data file
-        let mut at = 0u64;
         let mut records: Vec<Option<(u64, usize)>> = Vec::new(); // None = a tape mark
         let mut first80: Option<Vec<u8>> = None;
         let mut marks_seen = 0;
         let mut labelled = None;
-        if aws::is_aws(path) {
-            // the AWSTAPE walk, every block one chunk
-            for rec in aws::walk(path)?.0 {
-                match rec {
-                    aws::Record::Mark(_) => {
-                        records.push(None);
-                        marks_seen += 1;
-                        match labelled {
-                            Some(true) if marks_seen >= 2 => break,
-                            Some(false) => break,
-                            _ => {}
-                        }
-                    }
-                    aws::Record::Data(c) => {
-                        let (off, n) = c.whole().ok_or_else(|| {
-                            invalid(path, format!("the record at offset {} is in {} chunks ({} bytes), longer than any block QFILEIML has", c.at(), c.0.len(), c.len()))
-                        })?;
-                        if records.is_empty() {
-                            let mut head = vec![0u8; (n as usize).min(80)];
-                            r.seek(SeekFrom::Start(off))?;
-                            r.read_exact(&mut head)?;
-                            labelled = Some(n == 80 && head[..4] == VOL1);
-                            first80 = Some(head);
-                        }
-                        records.push(Some((off, n as usize)));
+        for rec in aws::Walker::open(path)? {
+            match rec? {
+                aws::Record::Mark(_) => {
+                    records.push(None);
+                    marks_seen += 1;
+                    // a labelled tape: data after the first mark, and it ends at the second
+                    match labelled {
+                        Some(true) if marks_seen >= 2 => break,
+                        Some(false) => break,
+                        _ => {}
                     }
                 }
-            }
-            size = 0; // walked
-        }
-        while at + 4 <= size {
-            let w = word(&mut r)?;
-            if w == 0 {
-                records.push(None);
-                at += 4;
-                marks_seen += 1;
-                // a labelled tape: data after the first mark, and it ends at the second
-                match labelled {
-                    Some(true) if marks_seen >= 2 => break,
-                    Some(false) => break,
-                    _ => continue,
+                aws::Record::Data(b) => {
+                    let (off, n) = b.whole(path)?;
+                    if records.is_empty() {
+                        let head = aws::read_data(&mut r, off, (n as usize).min(80))?;
+                        labelled = Some(n == 80 && head[..4] == VOL1);
+                        first80 = Some(head);
+                    }
+                    records.push(Some((off, n as usize)));
                 }
             }
-            if w == 0xFFFF_FFFF {
-                break;
-            }
-            let n = (w & 0x00FF_FFFF) as usize;
-            if n == 0 || at + 8 + n as u64 > size {
-                return Err(invalid(path, format!("not a SIMH .tap image (record word {w:#010x} at offset {at})")));
-            }
-            if records.is_empty() {
-                let mut head = vec![0u8; n.min(80)];
-                r.read_exact(&mut head)?;
-                labelled = Some(n == 80 && head[..4] == VOL1);
-                first80 = Some(head);
-                r.seek_relative((n - n.min(80)) as i64 + (n & 1) as i64)?;
-            } else {
-                r.seek_relative(n as i64 + (n & 1) as i64)?;
-            }
-            let tail = word(&mut r)?;
-            if tail & 0x00FF_FFFF != n as u32 {
-                return Err(invalid(path, format!("the record at offset {at} has header length {n} and trailer {tail:#x}")));
-            }
-            records.push(Some((at + 4, n)));
-            at += 8 + n as u64 + (n & 1) as u64;
         }
         let labelled = labelled.unwrap_or(false);
         let data: Vec<(u64, usize)> = if labelled {
@@ -197,10 +143,7 @@ impl ImlFile {
             .blocks
             .get(k)
             .ok_or_else(|| invalid(&self.path, format!("QFILEIML has {} blocks, not {}", self.blocks.len(), k + 1)))?;
-        self.file.seek(SeekFrom::Start(off))?;
-        let mut v = vec![0u8; n];
-        self.file.read_exact(&mut v)?;
-        Ok(v)
+        aws::read_data(&mut self.file, off, n)
     }
 
     /// QFILEIML's blocks.

@@ -10,7 +10,7 @@
 //! * [`sna`]: SNA compression, which a System/38 save tape's blocks are written in.
 //! * [`qcow2`]: the QEMU copy-on-write disk format a DASD image is written in, and its snapshot table.
 //! * [`tar`]: the ustar container a snapshot and a problem package are written in.
-//! * [`tape`]: the AWSTAPE (`.aws`) tape image container's chunk headers.
+//! * [`tape`]: the tape image containers, SIMH's `.tap` and AWSTAPE's `.aws`, and the walk over their records.
 //! * [`state`]: `machine.state`, the machine's state as named, versioned, checked sections.
 
 pub mod disc;

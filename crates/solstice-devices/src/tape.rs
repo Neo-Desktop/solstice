@@ -13,8 +13,9 @@
 //! u32 LE length | data | one pad byte when the length is odd | u32 LE length
 //! ```
 //!
-//! Some images leave the pad byte out: an image that does not walk with the pad is walked
-//! without it, and is written back the same way ([`Framing`]).
+//! Some images leave the pad byte out: such an image is written back the same way
+//! ([`Framing`]).  The walk that indexes an image is [`solstice_formats::tape::Walker`], the one
+//! every reader of a tape's files uses.
 //!
 //! A tape mark is a lone `00000000` word.  A volume ends with two consecutive
 //! tape marks.  An `FFFFFFFF` word is SIMH's end of medium: the index stops
@@ -58,11 +59,11 @@
 //! and stays zero until a consumer of one is decoded.
 
 use std::fs::{File, OpenOptions};
-use std::io::{self, BufReader, ErrorKind, Read, Seek, SeekFrom, Write};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use solstice_formats::tape as aws;
-pub use solstice_formats::tape::is_aws;
+pub use solstice_formats::tape::{is_aws, Framing, END_OF_MEDIUM, LENGTH_MASK};
 
 use crate::traits::{SpaceStop, StorageUnit, TapeGeometry, TapeRead, TapeSpace, TapeUnit, UnitKind};
 
@@ -72,15 +73,6 @@ pub const MAX_BLOCK: usize = 28_672;
 
 /// Media present, byte 0 bit `0x01`.
 pub const STATUS_MEDIA_PRESENT: u8 = 0x01;
-
-/// The length bits of a SIMH length word; the high byte is error flags.
-pub const LENGTH_MASK: u32 = 0x00FF_FFFF;
-
-/// SIMH's end-of-medium word.
-pub const END_OF_MEDIUM: u32 = 0xFFFF_FFFF;
-
-/// A first length word above this is not a `.tap` image at all.
-const PLAUSIBLE_FIRST_RECORD: u32 = 16 * 1024 * 1024;
 
 /// An AWSTAPE chunk header: this chunk's length, the previous chunk's, two flag bytes
 /// ([`solstice_formats::tape`]).
@@ -114,36 +106,6 @@ impl Entry {
 
     fn is_mark(&self) -> bool {
         matches!(self, Entry::Mark { .. })
-    }
-}
-
-/// How an image frames its records: SIMH's `.tap`, with or without the pad byte an
-/// odd-length record gets, or AWSTAPE's chunks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Framing {
-    /// SIMH's: one pad byte after an odd-length record's data.
-    Padded,
-    /// SIMH's without the pad byte.
-    Unpadded,
-    /// AWSTAPE: 6-byte chunk headers, no pad, no trailer.
-    Aws,
-}
-
-impl Framing {
-    /// The bytes between an `n`-byte record's data and its trailing length word.
-    fn pad(self, n: u32) -> u32 {
-        match self {
-            Framing::Padded => n & 1,
-            Framing::Unpadded | Framing::Aws => 0,
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Framing::Padded => "SIMH",
-            Framing::Unpadded => "SIMH, unpadded",
-            Framing::Aws => "AWSTAPE",
-        }
     }
 }
 
@@ -435,16 +397,6 @@ fn cp037(b: u8) -> char {
     }
 }
 
-fn invalid(msg: String) -> io::Error {
-    io::Error::new(ErrorKind::InvalidData, msg)
-}
-
-fn read_word(r: &mut impl Read) -> io::Result<u32> {
-    let mut w = [0u8; 4];
-    r.read_exact(&mut w)?;
-    Ok(u32::from_le_bytes(w))
-}
-
 /// An AWSTAPE chunk header: this chunk's length, the one before it, the flags.
 fn aws_header(len: u16, prev: u16, flags: u8) -> [u8; aws::HEADER] {
     aws::Header::encode(len, prev, flags)
@@ -472,97 +424,20 @@ fn read_aws_record(f: &mut File, mut at: u64, buf: &mut [u8]) -> io::Result<()> 
     Ok(())
 }
 
-/// Walk the image in the container its name gives: AWSTAPE for `.aws`; else SIMH's with
-/// the pad byte, and when that fails without it.  The index, the offset just past the last
-/// record and the framing that walked.  When neither SIMH walk does, the padded walk's error.
-fn index(path: &Path, f: &File) -> io::Result<(Vec<Entry>, u64, Framing)> {
-    if is_aws(path) {
-        return index_aws(path).map(|(index, end)| (index, end, Framing::Aws));
-    }
-    match index_framed(path, f, Framing::Padded) {
-        Ok((index, end)) => Ok((index, end, Framing::Padded)),
-        Err(e) if e.kind() == ErrorKind::InvalidData => match index_framed(path, f, Framing::Unpadded) {
-            Ok((index, end)) => Ok((index, end, Framing::Unpadded)),
-            Err(_) => Err(e),
-        },
-        Err(e) => Err(e),
-    }
-}
-
-/// Walk the image once: every record's offset and length, every trailer
-/// checked against its header.  Returns the index and the offset just past
-/// the last record.  An empty file is a blank cartridge.
-fn index_framed(path: &Path, f: &File, framing: Framing) -> io::Result<(Vec<Entry>, u64)> {
-    let size = f.metadata()?.len();
-    let mut r = BufReader::with_capacity(64 * 1024, f);
-    r.seek(SeekFrom::Start(0))?;
-    let mut index = Vec::new();
-    let mut at = 0u64;
-    while at < size {
-        if size - at < 4 {
-            return Err(invalid(format!(
-                "{}: {} stray byte(s) after the last record at offset {at}",
-                path.display(),
-                size - at
-            )));
-        }
-        let word = read_word(&mut r)?;
-        if word == 0 {
-            index.push(Entry::Mark { offset: at });
-            at += 4;
-            continue;
-        }
-        if word == END_OF_MEDIUM {
-            break;
-        }
-        if at == 0 && word > PLAUSIBLE_FIRST_RECORD {
-            return Err(invalid(format!(
-                "{}: first length word {word:#010x} is not a record length: not a SIMH .tap image",
-                path.display()
-            )));
-        }
-        let n = word & LENGTH_MASK;
-        if n == 0 {
-            return Err(invalid(format!(
-                "{}: undecoded SIMH marker {word:#010x} at offset {at}",
-                path.display()
-            )));
-        }
-        let span = 4 + u64::from(n) + u64::from(framing.pad(n)) + 4;
-        if at + span > size {
-            return Err(invalid(format!(
-                "{}: the {n}-byte record at offset {at} runs past the end of the file ({size} bytes): \
-                 not a SIMH .tap image, or a truncated one",
-                path.display()
-            )));
-        }
-        r.seek_relative(i64::from(n + framing.pad(n)))?;
-        let tail = read_word(&mut r)?;
-        if tail & LENGTH_MASK != n {
-            return Err(invalid(format!(
-                "{}: the record at offset {at} has header length {n} but trailer {tail:#010x}",
-                path.display()
-            )));
-        }
-        index.push(Entry::Block { offset: at, len: n });
-        at += span;
-    }
-    Ok((index, at))
-}
-
-/// Walk an AWSTAPE image once ([`aws::walk`]): the chunks of a record under one entry.
-/// Returns the index and the offset just past the last chunk (the end of the file).  An
-/// empty file is a blank cartridge.
-fn index_aws(path: &Path) -> io::Result<(Vec<Entry>, u64)> {
-    let (records, end) = aws::walk(path)?;
-    let index = records
-        .into_iter()
-        .map(|r| match r {
-            aws::Record::Mark(offset) => Entry::Mark { offset },
-            aws::Record::Data(c) => Entry::Block { offset: c.at(), len: c.len() as u32 },
+/// Walk the whole image ([`aws::Walker`]): the index, the offset just past the last record and
+/// the framing.  An empty file is a blank cartridge.
+fn index(path: &Path) -> io::Result<(Vec<Entry>, u64, Framing)> {
+    let mut walk = aws::Walker::open(path)?;
+    let index = walk
+        .by_ref()
+        .map(|r| {
+            r.map(|r| match r {
+                aws::Record::Mark(offset) => Entry::Mark { offset },
+                aws::Record::Data(b) => Entry::Block { offset: b.at, len: b.len() as u32 },
+            })
         })
-        .collect();
-    Ok((index, end))
+        .collect::<io::Result<_>>()?;
+    Ok((index, walk.end(), walk.framing()))
 }
 
 impl StorageUnit for Tape6382 {
@@ -658,7 +533,7 @@ impl TapeUnit for Tape6382 {
             Err(e) if e.kind() == ErrorKind::PermissionDenied => (File::open(path)?, true),
             Err(e) => return Err(e),
         };
-        let (index, end, framing) = index(path, &f)?;
+        let (index, end, framing) = index(path)?;
         self.media = Some(f);
         self.framing = framing;
         self.index = index;
