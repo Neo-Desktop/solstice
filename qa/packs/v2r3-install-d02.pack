@@ -1,0 +1,86 @@
+# V2R3 on the CISC D02, onto a blank disk from a V2R3 distribution tape: the licensed internal code
+# installed from the tape, then the operating system restored from it to the Main Menu and the
+# installed licensed programs.
+#
+# The tape is a V2R3 distribution tape (GO LICPGM option 40; qa/packs/v2r3-distribution-tape.pack
+# writes one), as a SIMH .tap.  The D02 is declared with a blank 6104-030 load source and a
+# 6343-001 tape unit, the unit the tape was written on: V2R3's install from a 6343 tape asks for
+# the same type.  The stand-alone utility asks a D02 for no model-unique LIC tape.  Phase 1 boots
+# the tape with a type D IPL in manual and selects function 24: the step keys on the utility's
+# A6xx6001 (it asks for a function) and waits 3 s for the utility to enable its functions.  The
+# install ends in the system's own IPL request; the run stops there and phase 2 IPLs the kept disk
+# afresh with the tape still in the unit: Install the operating system, language 2924, take the
+# defaults, the restore, the first sign-on with the password the system that wrote the tape had
+# (QSECOFR in the pass this pack was written on), the IPL's displays, GO LICPGM option 10.  That
+# system's password does not match the emulated machine, which the pack bypasses.
+#
+# Media are named under the media root (--media DIR): the tape.
+
+release V2R3
+media   lic = "v2r3/v2r3dist.tap"
+machine --model D02 --main-store 16 --serial 10-1000001 --unique-id 0004AC012345 --disk-unit 1=6104-030 --station 0.0=3477-FC:23652
+chassis tape type = "6343-001"
+chassis log sp_trace = true
+clock   wall
+grace   90m                                    # unknown screens wait
+
+on   "Change System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on   "Verification of System Password Failed" field 1 "2"; key enter
+on   "Bypass the System Password" key f9
+on   "Display Missing Disk Units" fail "the load source is reported missing from the disk configuration"
+wait "in Progress"
+
+phase 1 "licensed internal code: function 24 from the tape onto the blank disk"
+  boot   D M lic
+  budget 6m
+  stall  3m
+  fail   src "A6??6051"                        # a model-unique tape asked for: a D02 is asked for none
+  fail   src "A6*0408"
+  step src "A6??6001" 60s                      # the stand-alone utility asks for a function
+    sleep 3s                                   # the utility enables its panel functions
+    panel cpfunction 24                        # install the licensed internal code
+  step ipl 2 5m                                # installed: the system's own IPL (type A)
+    stop
+  end stop OPERATOR
+  keep installed
+
+phase 2 "operating system: restored from the tape to the Main Menu"
+  from   installed
+  boot   A M lic
+  budget 120m
+  stall  15m
+  wait   "CPI2090"                             # restoring programs into library QSYS
+  wait   "CPI2092"                             # restoring language objects
+  wait   "CPI2093"                             # all language objects restored
+  step "IPL or Install the System" 5m
+    field 1 "2"; key enter                     # 2 = Install the operating system
+  step "Confirm Install of Operating System" 1m
+    key enter
+  step "Select a Language Group" 1m
+    key enter                                  # 2924, from the tape
+  step "Confirm Language Feature Selection" 1m
+    key enter
+  step "Take defaults" 10m                     # Install the Operating System
+    key enter
+  step "Sign On" 60m                           # the restore ends at the sign-on display
+    on "Display Messages" key enter
+    # The D02's SP area directory must give VLIC the VPD staging address and length (#287).
+    expect file "sessions/current/trace.log" "storage main store -> SP SP 0x0c00 len 0x2a main" and "function 0x0451 (system VPD write): SP 0x0a18..0x0a46 now"
+    expect file "storage/sp-nvram.json" "\"written_by\": \"function 0x0451\""
+    field 1 "QSECOFR"; field 2 "QSECOFR"; key enter
+  step "IPL Options" 5m
+    key enter
+  step "Set Major System Options" 5m
+    key enter
+  step "Edit Rebuild of Access Paths" 10m
+    key enter
+  step "AS/400 Main Menu" 10m
+    on "Display Messages" key enter
+    on "Display Access Path Status" key f3
+    on "End of Job" key enter
+    on "Sign On" field 1 "QSECOFR"; field 2 "QSECOFR"; key enter
+    fill "Selection or command" "GO LICPGM"; key enter
+  step "Work with Licensed Programs" 3m
+    fill "Selection or command" "10"; key enter
+  step "Display Installed Licensed Programs" and "Operating System/400" 3m
+  end stop OPERATOR

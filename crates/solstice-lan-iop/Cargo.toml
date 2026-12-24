@@ -1,0 +1,11 @@
+[package]
+name = "solstice-lan-iop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "A LAN I/O processor card: its 68000, storage, boot ROM and devices, running the card's own code."
+
+[dependencies]
+solstice-cpu-m68k = { path = "../solstice-cpu-m68k" }
+solstice-formats = { path = "../solstice-formats" }

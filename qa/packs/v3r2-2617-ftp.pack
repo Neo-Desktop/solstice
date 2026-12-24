@@ -1,0 +1,187 @@
+# V3R2 FTP soak over the CISC 2617 LAN IOP, on a host TAP wire: a long binary transfer in both
+# directions and in both roles, each file compared byte for byte with the host's copy.
+#
+# Phases 1-3 are v3r2-2617-tcpip.pack's (the licensed internal code, the operating system, the
+# licensed programs: TCP/IP needs them) and keep the installed disk as `full`.
+#
+# Phase 4 IPLs that disk, creates the line, starts TCP/IP and the FTP server, and creates two
+# physical files of 1024-byte records (a binary transfer fills records, so the host's file is a
+# whole number of them).  Then:
+#   - the guest as FTP server: the host puts its file to QGPL/SOAKUP and gets it back, round
+#     after round for the time the host side is given, comparing each copy;
+#   - the guest as FTP client: `FTP RMTSYS('10.99.3.1')` to the host side's own small server;
+#     the guest puts SOAKUP there, gets the host's file into SOAKDN and puts SOAKDN back.  Its
+#     subcommands are read from the file QGPL/FTPIN, which the host side put there, and its
+#     messages go to QGPL/FTPOUT (the files INPUT and OUTPUT overridden), shown afterwards.
+# It ends with the system operator's messages and the job
+# log, the history log and the error log's summary on the screen, for the run's record, then
+# ENDTCP and the vary off.
+#
+# The host side is solstice-ftp-soak (crates/solstice-qa): the FTP client, the small FTP server,
+# the comparing, and the host's TCP counters.  qa/host/v3r2-2617-ftp.sh runs both in a network
+# of their own:
+#       qa/host/v3r2-2617-ftp.sh --media DIR            # from a blank disk
+#       qa/host/v3r2-2617-ftp.sh --from RUN/kept        # phase 4 on an installed disk
+# The verdict is the pack's and the host side's together: a transfer whose copy differs fails
+# the host side, and whatever the guest logged is listed for reading.  A pass with errors
+# logged is a finding.
+#
+# Phase 4 takes about 25 minutes: the IPL, ten minutes of the host's rounds, the guest's three
+# transfers.  The install before it takes about 20 minutes.
+
+release V3R2
+media   master = "V3R2-2924/os400_v3r2master.tap"
+machine --model A02 --main-store 16 --disk-unit 1=6607-030 --serial 10-3203232 --unique-id 0004AC033232 --station 0.0=3477-FC:23651 --ethernet sol3
+clock   wall
+grace   30s
+
+# Every phase: the serial and unique identifier init gave the system must not be asked.
+on   "Change System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on   "CPA2053" fail "the system asks for a next volume: the master tape holds the whole install"
+wait "in Progress"                             # the install's progress screens
+
+phase 1 "licensed internal code"
+  boot   D M master                            # type D, manual, the master tape in the unit
+  budget 20m                                   # licpgm-a02's 3m is its 8 MB machine's; this one is slower
+  stall  10m                                   # with its own code the 2617 runs its diagnostics while the system waits
+  fail   src "A6??6051"                        # the model-unique tape asked for: an A02 is asked for none
+  fail   src "A6*0408"
+  step src "A6??6001" 30s                      # the stand-alone utility asks for a function
+    panel cpfunction 24                        # function 24 (install the licensed internal code)
+  step src "C6??4307" 15m                      # the licensed internal code is installed; the system IPLs
+  end continue
+
+phase 2 "operating system, restricted state"
+  boot   continue
+  budget 60m
+  stall  5m
+  on "Display Messages" key enter              # the system operator's break messages during the install
+  on "End of Job" key enter                    # the install job's end, when automatic configuration moves the console
+  on "Sign On" and "DSP01" field 1 "QSECOFR"; key enter   # the sign-on under the controlling subsystem
+  on "CPI2093" key enter                       # All language objects restored into library
+  on "The tape unit is not ready" field 1 "1"; key enter   # the tape still loading: 1 = try again
+  step "IPL or Install the System" 2m
+    field 1 "2"; key enter                     # Install the operating system
+  step "Confirm Install of Operating System" 1m
+    key enter
+  step "Select a Language Group" 1m
+    key enter                                  # 2924, as shown
+  step "Confirm Language Feature Selection" 1m
+    key enter
+  step "Take defaults" 10m                     # Install the Operating System: the defaults
+    key enter
+  step "Sign On" and not "Dedicated Service Tools" 50m
+    wait "CPI2090"                             # Restoring programs into library: progress
+    field 1 "QSECOFR"; field 2 "QSECOFR"; key enter
+  step "IPL Options" 5m                        # the date and time the system starts with
+    field 1 "10"; field 2 "18"; field 3 "26"
+    field 4 "12"; field 5 "00"; field 6 "00"
+    field 11 "Y"                               # Start this device only: the restricted state
+    key enter
+  step "Set Major System Options" 5m
+    key enter                                  # the defaults
+  step "Main Menu" 10m
+    sleep 10s; fill "Selection or command" "GO LICPGM"; key enter
+  end continue
+
+phase 3 "licensed programs"
+  boot   continue
+  budget 150m
+  stall  5m
+  on "Display Messages" key enter
+  step "Work with Licensed Programs" 2m
+    media load master; sleep 5s; fill "Selection or command" "1"; key enter    # Install all, the tape loaded again
+  step "Manual Install" 3m
+    field 1 "3"; field 2 "TAP01"; key enter    # install option 3, from the tape unit
+  step "Work with Licensed Programs" and "Install all" 120m   # the install is done: back at the menu
+    expect screen "Work with licensed programs function has completed"
+    sleep 5s; fill "Selection or command" "50"; key enter     # Display log for messages
+  step "Display Install History" 2m
+    key enter                                  # from the install's start, as shown
+  step "Display History Log Contents" 2m
+    sleep 3s
+  end stop OPERATOR
+  keep   full
+
+phase 4 "FTP soak on the Ethernet line, both directions and both roles"
+  from   full
+  boot   A N
+  budget 150m
+  stall  50m
+  step "Sign On" and not "Dedicated Service Tools" 12m
+    field 1 "QSECOFR"; key enter
+  step "Main Menu" 5m
+    sleep 20s; fill "Selection or command" "CRTLINETH LIND(ETHLIN) RSRCNAME(LIN011)"; key enter
+  step "Main Menu" and "created" 3m
+    sleep 2s; fill "Selection or command" "VRYCFG CFGOBJ(ETHLIN) CFGTYPE(*LIN) STATUS(*ON)"; key enter
+  step "Main Menu" and "ETHLIN" 5m
+    sleep 60s; fill "Selection or command" "ADDTCPIFC INTNETADR('10.99.3.2') LIND(ETHLIN) SUBNETMASK('255.255.255.0')"; key enter
+  step "Main Menu" and "added" 3m
+    sleep 2s; fill "Selection or command" "CRTPF FILE(QGPL/SOAKUP) RCDLEN(1024) SIZE(*NOMAX)"; key enter
+  step "Main Menu" and "SOAKUP created" 3m
+    sleep 2s; fill "Selection or command" "CRTPF FILE(QGPL/SOAKDN) RCDLEN(1024) SIZE(*NOMAX)"; key enter
+  step "Main Menu" and "SOAKDN created" 3m
+    sleep 2s; fill "Selection or command" "CRTPF FILE(QGPL/FTPIN) RCDLEN(80)"; key enter
+  step "Main Menu" and "FTPIN created" 3m
+    sleep 2s; fill "Selection or command" "CRTPF FILE(QGPL/FTPOUT) RCDLEN(132) SIZE(*NOMAX)"; key enter
+  step "Main Menu" and "FTPOUT created" 3m
+    sleep 2s; fill "Selection or command" "STRTCP"; key enter
+  step "Main Menu" and "STRTCP issued" 5m
+    sleep 60s; fill "Selection or command" "STRTCPSVR SERVER(*FTP)"; key enter
+  # The host's rounds against the guest's FTP server: the host side starts them when port 21
+  # answers, puts the guest's FTP subcommands into QGPL/FTPIN and runs its rounds for ten
+  # minutes.
+  step "Main Menu" 3m
+    sleep 13m; fill "Selection or command" "OVRDBF FILE(INPUT) TOFILE(QGPL/FTPIN)"; key enter
+  step "Main Menu" 2m
+    sleep 2s; fill "Selection or command" "OVRDBF FILE(OUTPUT) TOFILE(QGPL/FTPOUT)"; key enter
+  # The guest as FTP client, its subcommands read from FTPIN and its messages written to
+  # FTPOUT: the Main Menu comes back when its `quit` is done.
+  step "Main Menu" 2m
+    sleep 2s; fill "Selection or command" "FTP RMTSYS('10.99.3.1')"; key enter
+  step "Main Menu" 90m
+    sleep 5s; fill "Selection or command" "DSPPFM FILE(QGPL/FTPOUT)"; key enter
+  step title "Display Physical File Member" 2m
+    sleep 5s; key pagedown
+  step title "Display Physical File Member" 2m
+    sleep 5s; key f3
+  step "Main Menu" 3m
+    sleep 5s; fill "Selection or command" "DSPMSG MSGQ(QSYSOPR)"; key enter
+  step title "Work with Messages" 2m
+    sleep 5s; key pagedown
+  step title "Work with Messages" 2m
+    sleep 5s; key f3
+  step "Main Menu" 2m
+    sleep 2s; fill "Selection or command" "DSPJOBLOG"; key enter
+  step title "Display Job Log" 2m
+    sleep 2s; key f10
+  step title "Display All Messages" 2m
+    sleep 5s; key f3
+  step "Main Menu" 2m
+    sleep 2s; fill "Selection or command" "DSPLOG LOG(QHST)"; key enter
+  step "Display History Log Contents" 2m
+    sleep 5s; key f3
+  # The error log, summarized, to a spooled file; the list of spooled files for the record.
+  step "Main Menu" 2m
+    sleep 2s; fill "Selection or command" "PRTERRLOG TYPE(*ALLSUM)"; key enter
+  step "Main Menu" 5m
+    sleep 10s; fill "Selection or command" "WRKSPLF"; key enter
+  step title "Work with Printer Output" 2m
+    sleep 5s; key f3
+  step "Main Menu" 2m
+    sleep 2s; fill "Selection or command" "DSPSPLF FILE(QPCSMPRT) SPLNBR(*LAST)"; key enter
+  step title "Display Spooled File" 2m
+    sleep 5s; key pagedown
+  step title "Display Spooled File" 2m
+    sleep 5s; key f3
+  step "Main Menu" 2m
+    sleep 2s; fill "Selection or command" "ENDTCP"; key enter
+  step "Main Menu" and "ENDTCP" 5m
+    sleep 60s; fill "Selection or command" "VRYCFG CFGOBJ(ETHLIN) CFGTYPE(*LIN) STATUS(*OFF)"; key enter
+  step "Main Menu" and "Vary off completed" 5m
+    sleep 30s; fill "Selection or command" "WRKCFGSTS CFGTYPE(*LIN)"; key enter
+  step "Configuration Status" and "ETHLIN            VARIED OFF" 3m
+    sleep 2s; key f3
+  step "Main Menu" 2m
+    sleep 2s
+  end stop OPERATOR

@@ -1,0 +1,12 @@
+[package]
+name = "solstice-media"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The media a machine is loaded from: the install disc, a save tape, the installed load source, and the image profile that finds the machine's sites in what was placed."
+
+[dependencies]
+solstice-host = { path = "../solstice-host" }
+solstice-formats = { path = "../solstice-formats" }
+solstice-devices = { path = "../solstice-devices" }

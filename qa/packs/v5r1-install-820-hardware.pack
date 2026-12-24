@@ -1,0 +1,117 @@
+# V5R1 under the hardware environment, presented as an 820 (`--model 820 --feature 2395
+# --hardware-model 150`; docs/configuration.md, "The firmware environment"), from blank disks the
+# way an operator would do it at the panel: the machine is plugged in and stands by; phase 1
+# selects a type D IPL in manual, powers on and installs the licensed internal code from the
+# install disc; phase 2 carries on in the same run through the IPL the system asks for itself,
+# installs the operating system from its two discs (the first at the volume message that follows
+# the release's search of its tape devices, the second at the next-volume message), signs on,
+# answers IPL Options with the host's clock and powers the system down to standby; phase 3
+# selects a type A IPL in normal, powers on, signs on and powers down to standby again.  The
+# machine is never restarted from outside between the phases.
+#
+# The procedure is the V5R2 810 hardware pack's, except the operating system's install: V5R1
+# asks no install device type, as V4R5 does not.  The rules every phase shares answer the screens
+# a server model's VPD brings up, and fail on the screens that would mean a regression -- the
+# system asking its serial number or unique identifier, which init gave it, or IPL Options on an
+# IPL that should not go attended.
+#
+# Media are named under the media root (--media DIR|URL).
+
+release V5R1
+media   lic = "V5R1 DemoPKG/I_BASE01.iso"
+media   os1 = "V5R1 DemoPKG/B2924_01.iso"
+media   os2 = "V5R1 DemoPKG/B2924_02.iso"
+machine --model 820 --feature 2395 --hardware-model 150 --serial 10-54821 --unique-id 0004AC054821 --main-store 512 --station 0.0=3179-2:9511 --station 1.0=3179-2:9512
+chassis machine environment = "hardware"
+clock   wall
+grace   60s
+
+let QSECOFR_PW = "QATEST1"
+
+on "Verification of System Password Failed" field 1 "2"; key enter
+on "Bypass the System Password" key f9
+on "Change the System Password" fail "the code-entry screen came up"
+on "Display Messages" and "grace period expires" key enter
+on "IPL Options" fail "IPL Options: the IPL went attended"
+on "Change System Serial Number" fail "the system asks its serial number"
+on "Confirm System Serial Number" fail "the system asks its serial number"
+on "Confirm System Unique Identifier" fail "the system asks its unique identifier"
+wait "in Progress"
+wait "Wait for next display"
+
+phase 1 "licensed internal code"
+  boot   plugin lic
+  start  panel keylock M; panel ipl-type D; sleep 1s; panel power on
+  budget 1h
+  stall  20m
+  step ipl 1 1m
+  step "LANGUAGE FEATURE" 30m
+    key enter
+  step "Confirm Language Group" 3m
+    key enter
+  step "Install Licensed Internal Code" 5m
+    field 1 "1"; key enter
+  step "Install Licensed Internal Code (LIC)" 15m
+    field 1 "2"; key enter
+  step "Confirmation" 5m
+    key f10
+  step ipl 2 1h
+  step src "C6004300" 15m
+  step "Disk Configuration Attention Report" 30m
+  end continue
+
+phase 2 "operating system"
+  boot   continue
+  budget 4h
+  stall  30m
+  on "Select a Language Group" key enter
+  on "Confirm Language Feature Selection" key enter
+  on "Add All Disk Units to the System" field 1 "1"; key enter       # one disk unit: keep the configuration
+  on "Accept Console" key f10
+  on "Accept And Set New Console Type" key enter
+  wait "Installation Status"
+  wait "Function Status"
+  step "Disk Configuration Attention Report" 3m
+    key f10
+  step "IPL or Install the System" 30m
+    field 1 "2"; key enter
+  step "Confirm Install of OS/400" 5m           # V5R1 asks no install device type (V4R5's flow)
+    key enter
+  step "CPA2055" 15m                           # the volume is needed, after the tape search
+    media load os1; sleep 10s; key enter
+  step "Install the Operating System" 45m
+    key enter
+  step shown ">> 2" 30m                       # a status screen: shown, its read not sent (no change direction)
+  step "CPA2055" 2h
+    media load os2; sleep 10s; key enter
+  step "Sign On" and not "Dedicated Service Tools" 2h
+    field 1 "QSECOFR"; key enter
+  step "IPL Options" 30m
+    at 5 47 $NOW_MONTH; at 5 52 $NOW_DAY; at 5 57 $NOW_YEAR; at 6 47 $NOW_HOUR; at 6 52 $NOW_MINUTE; at 6 57 $NOW_SECOND; key enter
+  step "Set Major System Options" 30m
+    key enter
+  step "Change Password" 1h
+    on "Sign-on Information" key enter
+    field 1 "QSECOFR"; field 2 $QSECOFR_PW; field 3 $QSECOFR_PW; key enter
+  step "Main Menu" 1h
+    on "Display Messages" key enter
+    on "Sign-on Information" key enter
+    fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  step src "D9002740" 5m
+  end standby
+
+phase 3 "a normal IPL"
+  boot   continue                              # the machine standing by after phase 2
+  start  panel keylock N; panel ipl-type A; sleep 1s; panel power on
+  budget 30m
+  stall  10m
+  step ipl 3 1m
+  step src "C6004300" 5m
+  step src "C9002F00" 20m                      # the operating system's IPL complete
+  step "Sign On" and not "Dedicated Service Tools" 5m
+    field 1 "QSECOFR"; field 2 $QSECOFR_PW; key enter
+  step "Main Menu" 5m
+    on "Display Messages" key enter
+    fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  step src "D9002740" 5m
+  end standby

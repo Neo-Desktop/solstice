@@ -1,0 +1,153 @@
+# V3R2 TCP/IP over the CISC 2617 LAN IOP, on a host TAP wire: from a blank disk to the licensed
+# programs installed, then the Ethernet line from creation to vary-off, with TCP/IP started, a
+# ping to the host and TCP/IP ended in between.
+#
+# Phases 1-3 are v3r2-licpgm-a02.pack's on this pack's machine: the licensed internal code, the
+# operating system in the restricted state, and Install all from the LICPGM menu.  TCP/IP needs
+# the licensed programs: on the operating system alone ADDTCPIFC fails.  Phase 3 keeps the
+# installed disk as `full`.
+#
+# Phase 4 IPLs that disk: CRTLINETH on the 2617's port (LIN011), vary on, ADDTCPIFC
+# 10.99.3.2/24, STRTCP, PING 10.99.3.1 (the result read from the job log: on V3R2 the PING
+# command leaves only "Verifying connection" on the Main Menu), ENDTCP, then vary off.  After
+# ENDTCP the line stays ACTIVE: the controller and device STRTCP varied on stay varied on (a
+# line with an active controller is ACTIVE), so the check after ENDTCP names all three.
+#
+# Setup, on the host, before the run:
+#   - a TAP interface sol3 at 10.99.3.1/24, up, owned by the user running the pack:
+#       sudo ip tuntap add dev sol3 mode tap user $USER
+#       sudo ip addr add 10.99.3.1/24 dev sol3; sudo ip link set sol3 up
+#   - the V3R2 master tape under the media root (--media DIR), as v3r2-licpgm-a02.pack names it.
+#   - run without --isolate, which would hide the host's TAP:
+#       solstice-qa run v3r2-2617-tcpip.pack --media DIR --keep
+#     and phase 4 again on the installed disk, without installing again:
+#       solstice-qa run v3r2-2617-tcpip.pack --phases 4 --from qa-results/<that run>/kept
+#
+# The host side is not checked by the pack: the guest answering `ping 10.99.3.2` from the host,
+# and the frames on sol3 (tcpdump -i sol3), are watched by hand.
+#
+# The 2617 here is the emulator's port.  For the card on its own code, its ROM read from the
+# master tape, add `--lan-code-from $master` to the `machine` line below; the steps are the
+# same (a disk installed that way names the port LIN011 too), the IPLs two to three minutes
+# longer.
+#
+# The install takes up to about 3 hours; phase 4 about 8 minutes.
+
+release V3R2
+media   master = "V3R2-2924/os400_v3r2master.tap"
+machine --model A02 --main-store 16 --disk-unit 1=6607-030 --serial 10-3203232 --unique-id 0004AC033232 --station 0.0=3477-FC:23651 --ethernet sol3
+clock   wall
+grace   30s
+
+# Every phase: the serial and unique identifier init gave the system must not be asked.
+on   "Change System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on   "CPA2053" fail "the system asks for a next volume: the master tape holds the whole install"
+wait "in Progress"                             # the install's progress screens
+
+phase 1 "licensed internal code"
+  boot   D M master                            # type D, manual, the master tape in the unit
+  budget 20m                                   # licpgm-a02's 3m is its 8 MB machine's; this one is slower
+  stall  10m                                   # with its own code the 2617 runs its diagnostics while the system waits
+  fail   src "A6??6051"                        # the model-unique tape asked for: an A02 is asked for none
+  fail   src "A6*0408"
+  step src "A6??6001" 30s                      # the stand-alone utility asks for a function
+    panel cpfunction 24                        # function 24 (install the licensed internal code)
+  step src "C6??4307" 15m                      # the licensed internal code is installed; the system IPLs
+  end continue
+
+phase 2 "operating system, restricted state"
+  boot   continue
+  budget 60m
+  stall  5m
+  on "Display Messages" key enter              # the system operator's break messages during the install
+  on "End of Job" key enter                    # the install job's end, when automatic configuration moves the console
+  on "Sign On" and "DSP01" field 1 "QSECOFR"; key enter   # the sign-on under the controlling subsystem
+  on "CPI2093" key enter                       # All language objects restored into library
+  on "The tape unit is not ready" field 1 "1"; key enter   # the tape still loading: 1 = try again
+  step "IPL or Install the System" 2m
+    field 1 "2"; key enter                     # Install the operating system
+  step "Confirm Install of Operating System" 1m
+    key enter
+  step "Select a Language Group" 1m
+    key enter                                  # 2924, as shown
+  step "Confirm Language Feature Selection" 1m
+    key enter
+  step "Take defaults" 10m                     # Install the Operating System: the defaults
+    key enter
+  step "Sign On" and not "Dedicated Service Tools" 50m
+    wait "CPI2090"                             # Restoring programs into library: progress
+    field 1 "QSECOFR"; field 2 "QSECOFR"; key enter
+  step "IPL Options" 5m                        # the date and time the system starts with
+    field 1 "10"; field 2 "18"; field 3 "26"
+    field 4 "12"; field 5 "00"; field 6 "00"
+    field 11 "Y"                               # Start this device only: the restricted state
+    key enter
+  step "Set Major System Options" 5m
+    key enter                                  # the defaults
+  step "Main Menu" 10m
+    sleep 10s; fill "Selection or command" "GO LICPGM"; key enter
+  end continue
+
+phase 3 "licensed programs"
+  boot   continue
+  budget 150m
+  stall  5m
+  on "Display Messages" key enter
+  step "Work with Licensed Programs" 2m
+    media load master; sleep 5s; fill "Selection or command" "1"; key enter    # Install all, the tape loaded again
+  step "Manual Install" 3m
+    field 1 "3"; field 2 "TAP01"; key enter    # install option 3, from the tape unit
+  step "Work with Licensed Programs" and "Install all" 120m   # the install is done: back at the menu
+    expect screen "Work with licensed programs function has completed"
+    sleep 5s; fill "Selection or command" "50"; key enter     # Display log for messages
+  step "Display Install History" 2m
+    key enter                                  # from the install's start, as shown
+  step "Display History Log Contents" 2m
+    sleep 3s
+  end stop OPERATOR
+  keep   full
+
+phase 4 "TCP/IP on the Ethernet line, on the wire"
+  from   full
+  boot   A N
+  budget 60m
+  stall  50m
+  step "Sign On" and not "Dedicated Service Tools" 12m
+    field 1 "QSECOFR"; key enter
+  step "Main Menu" 5m
+    sleep 20s; fill "Selection or command" "CRTLINETH LIND(ETHLIN) RSRCNAME(LIN011)"; key enter
+  step "Main Menu" and "created" 3m
+    sleep 2s; fill "Selection or command" "VRYCFG CFGOBJ(ETHLIN) CFGTYPE(*LIN) STATUS(*ON)"; key enter
+  step "Main Menu" and "ETHLIN" 5m
+    sleep 60s; fill "Selection or command" "WRKCFGSTS CFGTYPE(*LIN)"; key enter
+  step "Configuration Status" and "ETHLIN            VARIED ON" 3m
+    sleep 2s; key f3
+  step "Main Menu" 2m
+    sleep 2s; fill "Selection or command" "ADDTCPIFC INTNETADR('10.99.3.2') LIND(ETHLIN) SUBNETMASK('255.255.255.0')"; key enter
+  step "Main Menu" and "added" 3m
+    sleep 2s; fill "Selection or command" "STRTCP"; key enter
+  step "Main Menu" and "STRTCP issued" 5m
+    sleep 60s; fill "Selection or command" "PING RMTSYS('10.99.3.1')"; key enter
+  step "Main Menu" and "Verifying connection to host system 10.99.3.1" 5m
+    sleep 30s; fill "Selection or command" "DSPJOBLOG"; key enter
+  step title "Display Job Log" 2m
+    sleep 2s; key f10
+  step title "Display All Messages" and "Bottom" 2m
+    sleep 2s; key pageup
+  step title "Display All Messages" and "5 of 5 successful" and not "TCP/IP not active" 2m
+    sleep 2s; key f3
+  step "Main Menu" 2m
+    sleep 2s; fill "Selection or command" "ENDTCP"; key enter
+  step "Main Menu" and "ENDTCP" 5m
+    sleep 60s; fill "Selection or command" "WRKCFGSTS CFGTYPE(*LIN)"; key enter
+  step "Configuration Status" and "ETHLIN            ACTIVE" and "ETHLINET        ACTIVE" and "ETHLITCP      VARIED ON" 3m
+    sleep 2s; key f3
+  step "Main Menu" 2m
+    sleep 2s; fill "Selection or command" "VRYCFG CFGOBJ(ETHLIN) CFGTYPE(*LIN) STATUS(*OFF)"; key enter
+  step "Main Menu" and "Vary off completed" 5m
+    sleep 30s; fill "Selection or command" "WRKCFGSTS CFGTYPE(*LIN)"; key enter
+  step "Configuration Status" and "ETHLIN            VARIED OFF" 3m
+    sleep 2s; key f3
+  step "Main Menu" 2m
+    sleep 2s
+  end stop OPERATOR

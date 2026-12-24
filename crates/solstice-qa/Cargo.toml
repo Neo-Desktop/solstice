@@ -1,0 +1,29 @@
+[package]
+name = "solstice-qa"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The test operator: runs a machine through a written procedure at its console, unattended, and says whether it passed."
+
+[[bin]]
+name = "solstice-qa"
+path = "src/main.rs"
+
+[[bin]]
+name = "solstice-soak"
+path = "src/soak.rs"
+
+[[bin]]
+name = "solstice-ftp-soak"
+path = "src/ftp_soak.rs"
+
+[dependencies]
+solstice-host = { path = "../solstice-host" }
+solstice-formats = { path = "../solstice-formats" }
+solstice-media = { path = "../solstice-media" }
+solstice-devices = { path = "../solstice-devices" }
+solstice-system = { path = "../solstice-system", default-features = false }
+
+[dev-dependencies]
+solstice-host = { path = "../solstice-host", features = ["test-support"] }

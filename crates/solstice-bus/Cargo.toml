@@ -1,0 +1,10 @@
+[package]
+name = "solstice-bus"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+solstice-devices = { path = "../solstice-devices" }
+solstice-formats = { path = "../solstice-formats" }

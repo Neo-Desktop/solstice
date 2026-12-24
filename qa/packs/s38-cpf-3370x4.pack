@@ -1,0 +1,280 @@
+# The System/38 with CPF on one 62PC and a full string of 3370 model 1s: four drives, eight
+# actuators on string 1 of the processor's file attachment (OU C0-C7), 2.3 GB.  As
+# s38-cpf-3370.pack, with the string filled; `drives 1 3370 4` makes the 62PC and the eight
+# actuators new.
+#
+# A 3370 string is a model A (the controller and a drive) and up to three model Bs (a drive
+# each) (GA26-1657-1).  Phase 2 deletes the Service Library record's 9332 and adds an A11 at C0
+# and C1 and a B11 at C2-C7, each entry's defaults, on the record's own Model 2 (a Model 200,
+# whose one 3370 string is string 1).
+#
+# Media as s38-cpf.pack names them (qa/media/s38-media.sh).
+
+release S38-CPF-3370X4
+media   slv1a = "M1/01-SLV1A.imd"
+media   slv1b = "M1/02-SLV1B.imd"
+media   slv1c = "M1/03-SLV1C.imd"
+media   slv1d = "M1/04-SLV1D.imd"
+media   slv1e = "M1/05-SLV1E.imd"
+media   slv1f = "M1/06-SLV1F.imd"
+media   slv1g = "M1/07-SLV1G.imd"
+media   slv1h = "M1/08-SLV1H.imd"
+media   slv1j = "M1/09-SLV1J.imd"
+media   slv1r = "M1/10-SLV1R.imd"
+media   slv2a = "M2/01-SLV2A.imd"
+media   slv2b = "M2/02-SLV2B.imd"
+media   slv2c = "M2/03-SLV2C.imd"
+media   slv2d = "M2/04-SLV2D.imd"
+media   slv2e = "M2/05-SLV2E.imd"
+media   slv2f = "M2/06-SLV2F.imd"
+media   slv2g = "M2/07-SLV2G.imd"
+media   slv2h = "M2/08-SLV2H.imd"
+media   slv2j = "M2/09-SLV2J.imd"
+media   slv2k = "M2/10-SLV2K.imd"
+media   tape  = "5714-SS1_R8M0_Control_Pgm_Facility_3-26-87.tap"
+media   aipl  = built from tape
+machine --model S38 --main-store 8 --station 0.0=3179-2:23849
+drives  1 3370 4
+clock   wall
+grace   30s
+
+phase 1 "the alternate IMPL: SM1's CE menus"
+  boot   20M                                   # Alt IMPL from SLV1A, the maintenance mode switch on
+  diskette all out
+  diskette M1.1 slv1a                             # magazine 1's slots
+  diskette M1.2 slv1b
+  diskette M1.3 slv1c
+  diskette M1.4 slv1d
+  diskette M1.5 slv1e
+  diskette M1.6 slv1f
+  diskette M1.7 slv1g
+  diskette M1.8 slv1h
+  diskette M1.9 slv1j
+  diskette M1.10 slv1r
+  diskette M2.1 slv2a                            # magazine 2's slots
+  diskette M2.2 slv2b
+  diskette M2.3 slv2c
+  diskette M2.4 slv2d
+  diskette M2.5 slv2e
+  diskette M2.6 slv2f
+  diskette M2.7 slv2g
+  diskette M2.8 slv2h
+  diskette M2.9 slv2j
+  diskette M2.10 slv2k
+  budget 3m
+  step "1. Cancel SM1" 1m                      # SM1's PRIMARY MENU, in service mode
+  end stop OPERATOR
+  keep blank                                   # the Service Library in, both drives new
+
+phase 2 "MCR Update: a string of four 3370s, C0-C7, in place of the 9332"
+  boot   20M
+  budget 3m
+  step "1. Cancel SM1" 1m
+    field 1 "2"; key enter
+  step "START A SERVICE FUNCTION MENU" 30s
+    field 1 "3"; key enter                     # 3 = MCR Update
+  step "2. Update MCR on SLV1B" 30s            # MCR Update's primary menu
+    field 1 "2"; key enter                     # 2 = Update MCR on SLV1B
+  step "TEMPORARY COPY MENU" 30s
+    field 1 "1"; key enter                     # 1 = the MCR from SLV1B in magazine 1
+  step "MCR UPDATE MENU" 30s
+    field 1 "12"; key enter                    # 12 = 3370/9332/9335
+  step "3370/9332/9335 CONFIGURATION PROMPT" 30s
+    key enter
+  step "DEVICE SELECTION" 30s
+    field 1 "1"; key enter                     # 1 = 3370/9332/9335 (2 = IOP)
+  step "DASD STRING SELECTION" and "9332 C0 YES" 30s    # strings 1-4, OUs C0-C7, C8-CF, E0-E7, E8-EF
+    field 1 "1"; key enter                     # 1 = C0, the 9332
+  step "DEVICE/MODEL DATA PROMPT" and "9332" 30s
+    field 2 "400"; key enter                   # its model, to show the entry
+  step "UNIT SPECIFIC DATA PROMPT" 30s
+    key f6                                     # CF6 deletes it
+  step "OU DELETED FROM MCR" 30s
+    key f2
+  step "DASD STRING SELECTION" and "9332 C1 YES" 30s
+    field 1 "2"; key enter                     # 2 = C1, the 9332's second actuator
+  step "DEVICE/MODEL DATA PROMPT" and "9332" 30s
+    field 2 "400"; key enter
+  step "UNIT SPECIFIC DATA PROMPT" 30s
+    key f6
+  step "OU DELETED FROM MCR" 30s
+    key f2
+  step "DASD STRING SELECTION" and not "9332" 30s
+    field 1 "1"; key enter                     # 1 = C0, now empty
+  step "DEVICE/MODEL DATA PROMPT" 30s
+    field 1 "3370"; field 2 "A11"; key enter   # a 3370 model 1's actuator A
+  step "NEW ENTRY" 30s
+    key enter                                  # the entry's defaults
+  step "OU ADDED TO MCR" 30s
+    key f2
+  step "DASD STRING SELECTION" and "3370 C0 YES" 30s
+    field 1 "2"; key enter                     # 2 = C1
+  step "DEVICE/MODEL DATA PROMPT" 30s
+    field 1 "3370"; field 2 "A11"; key enter   # its actuator B
+  step "NEW ENTRY" 30s
+    key enter
+  step "OU ADDED TO MCR" 30s
+    key f2
+  step "DASD STRING SELECTION" and "3370 C1 YES" 30s
+    field 1 "3"; key enter                     # 3 = C2
+  step "DEVICE/MODEL DATA PROMPT" 30s
+    field 1 "3370"; field 2 "B11"; key enter   # drive 2's actuator A
+  step "NEW ENTRY" 30s
+    key enter
+  step "OU ADDED TO MCR" 30s
+    key f2
+  step "DASD STRING SELECTION" and "3370 C2 YES" 30s
+    field 1 "4"; key enter                     # 4 = C3
+  step "DEVICE/MODEL DATA PROMPT" 30s
+    field 1 "3370"; field 2 "B11"; key enter   # drive 2's actuator B
+  step "NEW ENTRY" 30s
+    key enter
+  step "OU ADDED TO MCR" 30s
+    key f2
+  step "DASD STRING SELECTION" and "3370 C3 YES" 30s
+    field 1 "5"; key enter                     # 5 = C4
+  step "DEVICE/MODEL DATA PROMPT" 30s
+    field 1 "3370"; field 2 "B11"; key enter   # drive 3's actuator A
+  step "NEW ENTRY" 30s
+    key enter
+  step "OU ADDED TO MCR" 30s
+    key f2
+  step "DASD STRING SELECTION" and "3370 C4 YES" 30s
+    field 1 "6"; key enter                     # 6 = C5
+  step "DEVICE/MODEL DATA PROMPT" 30s
+    field 1 "3370"; field 2 "B11"; key enter   # drive 3's actuator B
+  step "NEW ENTRY" 30s
+    key enter
+  step "OU ADDED TO MCR" 30s
+    key f2
+  step "DASD STRING SELECTION" and "3370 C5 YES" 30s
+    field 1 "7"; key enter                     # 7 = C6
+  step "DEVICE/MODEL DATA PROMPT" 30s
+    field 1 "3370"; field 2 "B11"; key enter   # drive 4's actuator A
+  step "NEW ENTRY" 30s
+    key enter
+  step "OU ADDED TO MCR" 30s
+    key f2
+  step "DASD STRING SELECTION" and "3370 C6 YES" 30s
+    field 1 "8"; key enter                     # 8 = C7
+  step "DEVICE/MODEL DATA PROMPT" 30s
+    field 1 "3370"; field 2 "B11"; key enter   # drive 4's actuator B
+  step "NEW ENTRY" 30s
+    key enter
+  step "OU ADDED TO MCR" 30s
+    key f2
+  step "DASD STRING SELECTION" and "3370 C7 YES" 30s
+    key f2
+  step "MCR UPDATE MENU" 30s
+    key f2
+  step "COPY the updated MCR" 30s
+    field 1 "1"; key enter                     # 1 = copy the updated MCR to SLV1B
+  step "REPLACE TO SLV1B WAS SUCCESSFUL" 1m    # MCR Update's primary menu again
+  end stop OPERATOR
+
+phase 3 "Auxiliary Storage Initialization: 62PC-1"
+  boot   20M
+  budget 5m
+  step "1. Cancel SM1" 1m
+    field 1 "2"; key enter                     # 2 = Start a service function
+  step "START A SERVICE FUNCTION MENU" 30s
+    field 1 "8"; key enter                     # 8 = Auxiliary Storage Initialization
+  step "AUXILIARY STORAGE INITIALIZATION" and not "MENU" 1m    # the destroy-all-data warning
+    key enter
+  step "CAN NOT BE READ" 30s                   # a new drive: its start-up cannot read it
+    key enter
+  step "INITIALIZATION PRIMARY MENU" 30s
+    field 1 "7"; key enter                     # 7 = 62PC-1 Options
+  step "62PC-1 OPTIONS" 30s
+    field 1 "1"; key enter                     # 1 = initialize 62PC-1
+  step "INITIALIZE 62PC-1 AND RESET DASD CONFIGURATION" 30s
+    key enter
+  step "AUXILIARY STORAGE INITIALIZATION COMPLETE" 3m
+  end stop OPERATOR
+
+phase 4 "Auxiliary Storage Initialization: add the 3370"
+  boot   20M
+  budget 10m
+  step "1. Cancel SM1" 1m
+    field 1 "2"; key enter
+  step "START A SERVICE FUNCTION MENU" 30s
+    field 1 "8"; key enter
+  step "AUXILIARY STORAGE INITIALIZATION" and not "MENU" 1m    # the destroy-all-data warning
+    key enter
+  step "INITIALIZATION PRIMARY MENU" 30s
+    field 1 "2"; key enter                     # 2 = Add New DASD
+  step "ADD NEW DASD" 30s
+    field 1 "1"; key enter                     # 1 = Add All New DASD to the System ASP
+  step "ADD ALL NEW DASD TO THE SYSTEM ASP" and "*A C7" 1m      # C0-C7 to be added
+    key enter
+  step "1. Add All New DASD" 30s
+    key f2
+  step "INITIALIZATION PRIMARY MENU" 30s
+    field 1 "6"; key enter                     # 6 = perform the pending initializations
+  step "Press ENTER to initialize DASD" 30s
+    key enter
+  step "AUXILIARY STORAGE INITIALIZATION COMPLETE" 6m    # the 3370's start-up; every cylinder of both actuators written
+  end stop OPERATOR
+
+phase 5 "Link Load"
+  boot   20M
+  budget 15m
+  step "1. Cancel SM1" 1m
+    field 1 "2"; key enter
+  step "START A SERVICE FUNCTION MENU" 30s
+    field 1 "4"; key enter                     # 4 = Link Load
+  step "PRIMARY MENU" and "LINK/LOAD" 30s      # the link loader's menu comes by itself
+    wait "CONTROL RELEASE DISPLAY"             # SM1's hand-over to the link loader, a moment before
+    field 1 "3"; key enter                     # 3 = Load All Microcode from SLV
+  step "CAUTION" 30s                           # all existing microcode to be deleted
+    key enter
+  step "1. Complete Link/Load Processing" 8m   # the seven loads from the diskettes
+    field 1 "1"; key enter                     # 1 = Complete Link/Load Processing: nucleus build, address link
+  step "RETURN CODE OF 0000" 5m
+  end stop OPERATOR
+  keep linkloaded
+
+phase 6 "the VMC's IPL from the disk"
+  from   linkloaded
+  boot   50                                    # the IMPL from the load-source 62PC, a normal IPL
+  budget 3m
+  end exit GUEST "GUEST TERMINATED"            # no CPF yet: the VMC ends in its own check stop
+
+phase 7 "the CPF install"
+  from   linkloaded                            # the link-loaded drives, an empty QSYS
+  boot   52 tape                               # the IMPL, then the alternate IPL from the diskette
+  diskette all out
+  diskette M1.1 aipl                              # the installation diskette, alone in the magazine
+  budget 15m
+  stall  5m
+  on "MESSAGE QUEUE - QSYSOPR" key enter                     # the system operator's break messages
+  on "CPA2102" key enter                     # QSYS's object information lost: recovered later
+  step "CPA2202" 5m                            # security information for all user profiles defaulted
+    key enter
+  step "INSTALL TYPE PROMPT" 3m
+    field 1 $NOW_YEAR; field 2 $NOW_MONTH; field 3 $NOW_DAY
+    field 4 $NOW_HOUR; field 5 $NOW_MINUTE; field 6 $NOW_SECOND
+    field 7 "*YES"; field 8 "*NORMAL"; field 9 "*YES"; field 10 "*YES"; field 11 "*YES"
+    key enter
+  step "INSTALL PROMPT" and not "TYPE" 5m      # Restore I/O configuration from medium: *NO
+    wait "INSTALL TYPE PROMPT"                 # redisplayed while the installer loads QSYS
+    key enter
+  step "Enter password to sign on" 5m
+    field 1 "SECOFR"; key enter                     # the installer's default password
+  step "START CONTROL PROGRAM FACILITY PROMPT" 3m
+    key enter                     # the defaults
+  step "COMMAND ENTRY DISPLAY" 3m
+  end stop OPERATOR
+  keep cpf
+
+phase 8 "the everyday IPL"
+  from   cpf
+  boot   50 tape
+  budget 5m
+  on "MESSAGE QUEUE - QSYSOPR" key enter
+  step "Enter password to sign on" 2m
+    field 1 "SECOFR"; key enter
+  step "START CONTROL PROGRAM FACILITY PROMPT" 2m
+    key enter
+  step "COMMAND ENTRY DISPLAY" 2m
+  end stop OPERATOR

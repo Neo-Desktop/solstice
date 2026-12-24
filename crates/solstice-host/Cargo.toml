@@ -1,0 +1,14 @@
+[package]
+name = "solstice-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The host the emulator runs on: every call into its operating system, per family and variant."
+
+[features]
+# Host helpers only tests use (a pseudo-terminal, say): a crate's tests turn it on through its
+# dev-dependencies.
+test-support = []
+
+[dependencies]

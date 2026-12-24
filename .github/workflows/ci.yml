@@ -1,0 +1,61 @@
+name: ci
+
+# The files the tests build or read: the crates, the documents they check, and this job.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'docs/**'
+      - 'README.md'
+      - '.github/workflows/ci.yml'
+      - '.github/actions/cargo-cache/**'
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'docs/**'
+      - 'README.md'
+      - '.github/workflows/ci.yml'
+      - '.github/actions/cargo-cache/**'
+
+# A new push to a pull request cancels the run of the one before it; main's runs all finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The job keeps cargo's work between runs (.github/actions/cargo-cache).  Only main saves: a pull
+# request can restore main's caches, not another pull request's, so main's run after each merge
+# keeps the cache every pull request builds from, and the ci profile's incremental build
+# recompiles only what the pull request changed.
+
+jobs:
+  test:
+    # A throwaway E2B sandbox per job (4 vCPU), with qemu-img and Rust installed.
+    runs-on: e2b
+    # A cold run takes about 12 minutes; a test that hangs ends the job here, not at GitHub's
+    # six hours.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        id: toolchain
+      - uses: ./.github/actions/cargo-cache
+        with:
+          job: test
+          toolchain: ${{ steps.toolchain.outputs.cachekey }}
+          save: ${{ github.event_name == 'push' }}
+      # qemu-img: the qcow2 tests' second reader of what the engine writes (they skip without it)
+      - name: qemu-img
+        run: |
+          command -v qemu-img ||
+            { sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-utils; }
+      # The libraries, the binaries, the integration tests and the examples marked `test = true`
+      # (--tests); not the other examples, which the msrv workflow compiles with --all-targets.
+      # Each example is a full link of the program.
+      # The ci profile is the release's optimisation without its fat LTO, which made every test
+      # executable a whole-program link.
+      - name: the tests
+        run: cd crates && cargo test --profile ci --workspace --lib --bins --tests
+      # The program as shipped (without the tests' features), in the same profile.
+      - name: the command line
+        run: cd crates && cargo run --profile ci -p solstice -- --help

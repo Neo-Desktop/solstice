@@ -1,0 +1,12 @@
+[package]
+name = "solstice-formats"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The file formats the machine reads and writes itself: TOML, JSON, SHA-256, EBCDIC, ustar, its state."
+
+[dependencies]
+
+[dev-dependencies]
+solstice-host = { path = "../solstice-host" }

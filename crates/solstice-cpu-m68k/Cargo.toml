@@ -1,0 +1,9 @@
+[package]
+name = "solstice-cpu-m68k"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The MC68000 of an I/O processor card: decoder, disassembler and processor."
+
+[dependencies]

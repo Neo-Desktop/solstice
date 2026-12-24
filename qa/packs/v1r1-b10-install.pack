@@ -1,0 +1,154 @@
+# OS/400 V1R1 on a 9404 B10 whose 2507 and 6140 run their own code: the install, a sign-on, a
+# printed listing, a library saved to tape and restored.  The small pack of the own-code B10, for
+# a run that must be short: the console is the 6140's display 2.0.0, a plain terminal the operator
+# types at, and the one printer is on the same cable.  qa/packs/v1r1-b10-6140-load.pack is the
+# long one (four displays, three printers, at once).
+#
+# Phase 1 installs the system on the blank disks from the V1R1 distribution tape, with the
+# stand-in for the B10's model-unique tape that `solstice init` leaves in the machine loaded
+# when Restore LIC asks for the tape, signs on at the console and powers down.
+#
+# Phase 2 IPLs the installed disk (type B, normal), signs on, and prints: the operating system
+# as installed has no spooling subsystem (QGPL comes with the licensed programs, which this pack
+# does not install), so the console makes one
+# (QGPL/QSPL), starts it and a writer on PRT01, and prints a library listing, which the printer
+# writes to printers/2.0.1/000001.txt.  It powers down from the console.
+#
+# Phase 3 IPLs the installed disk again and saves a library to a blank cartridge the runner makes.
+# The cartridge is then loaded again, which reads it back from its image in the host's file, the
+# library is deleted, and it is restored from the tape: what the system saves through the 2507's
+# own code has to be in the file for that (issue #421).
+#
+# Each phase checks, before its power-down, that the controller told of no station it left
+# unpolled past the attachment's 270 ms.
+#
+# Media are named under the media root (--media DIR): the distribution tape, a SIMH .tap file.
+# The stand-in model-unique tape is the machine's own.
+
+release V1R1
+media   dist = "V1R1/os400-v1r1m0-dist.tap"
+media   mulic = in machine "storage/model-unique-lic.tap"
+media   save = built blank tap               # an empty cartridge, SIMH form, for phase 3's save
+machine --model B10 --own-code --remove-station 0.0 --remove-printer 1.0 --station 2.0.0=3179-2:23470 --printer 2.0.1=5225-1
+clock   wall
+grace   10m
+
+on   "Change System Serial Number" fail "the system asks its serial number"
+on   "Display Missing Disk Units" fail "the load source is reported missing"
+on   "Error occurred when trying to restore data" fail "the restore cannot read the cartridge"
+wait "in Progress"
+
+phase 1 "the install: the licensed internal code and the operating system onto the blank disks, to Sign On and the Main Menu"
+  boot   D M dist
+  budget 150m
+  stall  20m
+  fail   src "A6??6052"
+  fail   src "A6*0408"
+  fail   src "A6??6002"                        # a valid system on the disk: this disk is not blank
+  on "Display Messages" key enter
+  on "Work with PTFs" key f3                   # shown at the first sign-on after the install
+  on "IPL Options" key enter                   # the manual IPL asks; the defaults, the system's date
+  on "Set Major System Options" key enter
+  on "Add All Disk Devices to the System" key enter   # the second 6100: into the system ASP
+  step src "A6006001" 15m                      # the stand-alone utility asks for a function
+    sleep 3s
+    panel cpfunction 24                        # install the licensed internal code
+  step src "A6??6051" 40m                      # the model-unique tape: the machine's stand-in
+    media load mulic
+  step ipl 2 30m                               # installed: the card IPLs the machine from the new disk
+  step "COPYRIGHT IBM CORP. 1980, 1988" 20m    # the logo screen asks the language feature
+    media load dist; sleep 5s                  # the distribution tape again, for the operating system
+    field 1 "2924"; key enter
+  step "Confirm Language Feature Selection" 3m
+    key enter
+  step "Install the Operating System" and "Selection" 5m
+    field 1 "1"; key enter
+  step "Confirm Install Operating System" 3m
+    key enter
+  step "Install the Operating System" and "Default" 15m   # the defaults, the system's date and time
+    key enter
+  step "Sign On" 40m
+    field 1 "QSECOFR"; key enter               # V1R1's Sign On has no password field
+  step "Selection or command" 5m
+    expect file "sessions/current/operator.log" not "not polled"   # no station left unpolled past 270 ms
+    sleep 5s; fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  end exit GUEST
+  keep os
+
+phase 2 "the IPL of the installed disk, a sign-on, and a listing printed on the cable's printer"
+  from   os
+  boot   B N
+  budget 60m
+  stall  20m
+  on "Display Messages" key enter
+  on "Work with PTFs" key f3
+  on "IPL Options" key enter
+  on "Set Major System Options" key enter
+  step "Sign On" 40m
+    field 1 "QSECOFR"; key enter
+  step "Selection or command" 5m
+    sleep 5s; fill "Selection or command" "WRKCFGSTS CFGTYPE(*DEV)"; key enter
+  step "Work with Configuration Status" 3m     # the devices the system made of the cable
+    sleep 3s
+    expect screen "DSP01" and "PRT01"
+    key f3
+  step "Selection or command" 5m               # the spooling subsystem, a writer, a listing
+    sleep 5s; fill "Selection or command" "CRTJOBD JOBD(QGPL/QSPLPRTW) JOBQ(QGPL/QSPL) USER(QSPLJOB)"; key enter
+    sleep 5s; fill "Selection or command" "CRTCLS CLS(QGPL/QSPL) RUNPTY(15)"; key enter
+    sleep 5s; fill "Selection or command" "CRTSBSD SBSD(QGPL/QSPL) POOLS((1 *BASE))"; key enter
+    sleep 5s; fill "Selection or command" "ADDJOBQE SBSD(QGPL/QSPL) JOBQ(QGPL/QSPL) MAXACT(*NOMAX)"; key enter
+    sleep 5s; fill "Selection or command" "ADDRTGE SBSD(QGPL/QSPL) SEQNBR(9999) CMPVAL(*ANY) PGM(QSYS/QCMD) CLS(QGPL/QSPL)"; key enter
+    sleep 5s; fill "Selection or command" "STRSBS SBSD(QGPL/QSPL)"; key enter
+    sleep 5s; fill "Selection or command" "CLROUTQ OUTQ(QUSRSYS/PRT01)"; key enter
+    sleep 5s; fill "Selection or command" "STRPRTWTR DEV(PRT01)"; key enter
+    sleep 10s; fill "Selection or command" "CHGJOB OUTQ(QUSRSYS/PRT01)"; key enter
+    sleep 3s; fill "Selection or command" "DSPLIB LIB(QUSRSYS) OUTPUT(*PRINT)"; key enter
+    sleep 15s; fill "Selection or command" "DSPMSG QSYSOPR"; key enter
+  step "Display Messages" and "Verify alignment on device PRT01" 3m   # the writer asks before its first page
+    on "Display Messages" key f5
+    sleep 2s; field 1 "G"; key enter
+    sleep 5s; key f3
+  step "Selection or command" 5m               # the printer's file is whole once the cable has been idle
+    sleep 60s; fill "Selection or command" "WRKOUTQ"; key enter
+  step "Work with All Output Queues" 3m
+    sleep 3s; key f3
+    expect file "printers/2.0.1/000001.txt" "Display Library" and "QUSRSYS"
+  step "Selection or command" 5m
+    expect file "sessions/current/operator.log" not "not polled"   # no station left unpolled past 270 ms
+    sleep 3s; fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  end exit GUEST
+
+phase 3 "a library saved to a blank cartridge, the cartridge loaded again from its file, the library restored from it"
+  from   os
+  boot   B N
+  budget 60m
+  stall  20m
+  on "Work with PTFs" key f3
+  on "IPL Options" key enter
+  on "Set Major System Options" key enter
+  step "Sign On" 40m
+    field 1 "QSECOFR"; key enter
+  step "Selection or command" 5m
+    sleep 5s; fill "Selection or command" "CRTLIB LIB(T421)"; key enter
+    sleep 5s; fill "Selection or command" "CRTDTAARA DTAARA(T421/D) TYPE(*CHAR) LEN(16) VALUE('TAPE421 OK')"; key enter
+    sleep 5s; fill "Selection or command" "CHGMSGQ MSGQ(QSYSOPR) DLVRY(*BREAK)"; key enter   # the tape's inquiry comes to the console
+    sleep 5s; key enter
+    sleep 5s; media load save; sleep 5s
+    fill "Selection or command" "SAVLIB LIB(T421) DEV(TAP01)"; key enter
+  step "cannot process loaded volume" 5m       # a blank cartridge has no label: initialize it
+    fill "Reply" "INZ"; key enter
+  step "Reply . . .   INZ" 1m                  # the message again, answered: Enter leaves it
+    key enter
+  step "saved from library T421" 10m
+    sleep 5s; media load save; sleep 10s       # the same cartridge, read again from the host's file
+    fill "Selection or command" "DLTLIB LIB(T421)"; key enter
+  step "Library T421 deleted" 3m               # gone: the restore has to make it again
+    sleep 5s; fill "Selection or command" "RSTLIB SAVLIB(T421) DEV(TAP01)"; key enter
+  step "objects restored from T421 to T421" 15m
+    sleep 5s; fill "Selection or command" "DSPDTAARA DTAARA(T421/D)"; key enter
+  step "TAPE421 OK" 3m                         # the data area's value, from the tape
+    key enter
+  step "Selection or command" 5m
+    expect file "sessions/current/operator.log" not "not polled"   # no station left unpolled past 270 ms
+    sleep 5s; fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  end exit GUEST

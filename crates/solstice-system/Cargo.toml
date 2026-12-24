@@ -1,0 +1,35 @@
+[package]
+name = "solstice-system"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The system: one machine declared, operated and observed."
+
+[features]
+# Meridian's TLS to a wss:// snusnu concentrator (solstice-meridian's `tls`).
+default = ["tls"]
+tls = ["solstice-meridian/tls"]
+
+[dependencies]
+solstice-formats = { path = "../solstice-formats" }
+solstice-host = { path = "../solstice-host" }
+solstice-media = { path = "../solstice-media" }
+solstice-environment = { path = "../solstice-environment" }
+solstice-machine = { path = "../solstice-machine" }
+solstice-machine-ppcas = { path = "../solstice-machine-ppcas" }
+solstice-bus = { path = "../solstice-bus" }
+solstice-observe = { path = "../solstice-observe" }
+solstice-devices = { path = "../solstice-devices" }
+solstice-processor = { path = "../solstice-processor" }
+solstice-sp = { path = "../solstice-sp" }
+solstice-cpu-impi = { path = "../solstice-cpu-impi" }
+solstice-cpu-x86 = { path = "../solstice-cpu-x86" }
+solstice-wsc = { path = "../solstice-wsc" }
+solstice-machine-impi = { path = "../solstice-machine-impi" }
+solstice-console = { path = "../solstice-console" }
+solstice-meridian = { path = "../solstice-meridian", default-features = false }
+
+[dev-dependencies]
+solstice-host = { path = "../solstice-host", features = ["test-support"] }
+solstice-iop = { path = "../solstice-iop" }

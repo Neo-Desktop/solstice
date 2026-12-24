@@ -1,0 +1,458 @@
+# The image profile's ROLE TABLE: every site in the placed image the machine acts at, keyed by
+# the ROLE the machine gives it.  This file is data, and it is the one place the image's own
+# names appear: the machine's code names roles, and the profile (`solstice-media`, `profile.rs`)
+# derives each role's site from the image actually placed, by the image's symbol for the function
+# and a rule that recognises the site by the shape of the function's code (`site_rules.rs`).
+#
+# A row:
+#   kind      "site"      one instruction, found by `symbol` + `rule` (exactly one site in the
+#                         placed image, or the run refuses to start);
+#             "linked_site"  as a site, in the code the link loader pages in from the installed
+#                         load source rather than in a placed object, at an effective address:
+#                         exactly one site in each function of the name, all asking for the same
+#                         answer, or the run refuses to start;
+#             "function"  every instruction of the functions whose name starts with `symbol`;
+#             "opcode"    no site: the behaviour is keyed by a primary opcode, `opcode`.
+#   symbol    the name (a prefix; a linked_site's the whole name) of the function the site
+#             is in, from the image's traceback tables.  It is found in whichever placed object keeps it (a nucleus may be split
+#             over several objects); a site role's name must name exactly one function in the
+#             placed image (a refusal names each object it was found in), except where the rule
+#             reads several forms.
+#   rule      how the site is recognised in the function's code; the rule also reads the
+#             operands the machine uses there (a register, a field offset, a table-of-contents
+#             slot) off the code, per placed copy:
+#               entry_past_toc        the entry a caller uses after loading the table of
+#                                     contents itself: the instruction after the prologue's
+#                                     TOC load (a TOC load after a call is a restore, not a
+#                                     prologue); a leaf without one, its first instruction
+#                                     after any words of primary opcode 0.  Exactly one entry
+#                                     by shape;
+#               vpd_reader            at that entry, a word read through a pointer at a field
+#                                     of an object (directly, or through a base register for
+#                                     a field beyond a 16-bit displacement): the register and
+#                                     the field;
+#               null_tested_global    a global reached through the table of contents and
+#                                     tested for null: the load through it, the register that
+#                                     points at the cell;
+#               trap_return           a trap followed by a return;
+#               guarded_unbound_call  a call the linker could not bind, made only when a global
+#                                     is not null;
+#               mode_gate             the environment-mode byte's test that, when the byte is
+#                                     zero, reads the IPL type: the register tested, the
+#                                     register naming the fixed area, the IPL parameters' slot
+#                                     (its TOC load anywhere after the byte's load);
+#               forwarded_entry       the one form of an overloaded function every other form
+#                                     forwards to;
+#               simulator_choice      the test of the environment mode (the byte, or a call's
+#                                     answer) whose taken branch builds the simulator's object:
+#                                     the register tested, and the value the hardware mode
+#                                     presents (the one under which the branch is not taken);
+#               simulator_mode_check  the environment-mode byte's test whose branch, taken in
+#                                     the hardware mode, goes past an assertion (a branch to a
+#                                     trap-always): the register tested, the value under
+#                                     which the branch is taken, and what the assertion
+#                                     compares (its limit; the global it reads the value
+#                                     through), each read within operand_window instructions
+#                                     of its use and never past an unconditional branch;
+#   params    the rule's parameters: offsets and how far apart the instructions it matches may
+#             be.
+#   purpose   what the machine does there.
+#
+# No row carries an instruction word: the rules read the shape, so one row finds its site in
+# every release and every copy the load source carries.  The main-store size needs no row: it
+# is found through the boot control block's first doubleword, in every copy.
+#
+# Beside the roles, the file carries the image's LAYOUT (`[image]`): which objects the load
+# source's vector page names and where they are placed, where the service processor's
+# declarations land in the placed image, how the installed load source keeps its two copies,
+# and at which effective addresses each object's code executes.  These are facts about the
+# image, as the roles are, and the machine's code takes them from here and names none itself.
+
+[media]
+# the load source's LID directory file on the install medium
+lic_directory_file = "QCDIML"
+
+# ---- the image's layout -------------------------------------------------------------------------
+
+[image]
+# the load source's vector page: placed first, at its base, because the load table is in it
+vector_object = "80900702"
+vector_base = 0x0
+# the nucleus: its copy on the load source is an image of real storage from this base
+nucleus_object = "80900701"
+nucleus_base = 0x20000
+# the real address the first instruction is fetched from
+entry = 0x0
+
+# The hardware environment ([machine] environment = "hardware") places the declared model's own
+# vector object at real 0 instead of vector_object: the installed load source keeps it beside the
+# simulator's, and its load table names the same objects through the model wildcard.  Its page
+# carries no start-up code: the machine sets the processor up and enters at `entry`.
+[image.hardware]
+entry = 0x100
+
+# the vector object, by the model whose system unit is presented ([machine] hardware_model, else
+# [machine] model)
+[image.hardware.vector_objects]
+"150" = "81900703"
+
+[image.layout]
+# the load table inside the vector page: 16-byte entries (object id u32, size u32, real u64).
+# Where it is the vector's boot control block says: the doubleword at load_table_pointer holds
+# the table's real address.
+load_table_pointer = 0x4020
+load_table_max = 32
+# object-id high bytes a load table may name, and the one that stands for the declared model
+model_ids = [0x80, 0x81, 0x82, 0x83, 0x85, 0x86]
+model_wildcard = 0x8F
+# the boot control block: the hypervisor area's pointer, and the slots in that area
+hypervisor_area_pointer = 0x4008
+ipl_parameters_slot = 0x118
+system_vpd_slot = 0x110
+asset_record_slots = [0x140, 0x148]
+# an image whose area slots read null (no hypervisor: V4R3) has this function lay the areas
+# out -- its `addi rT,rB,K ; std rT,slot(r3)` pairs name each slot's offset in the area
+area_mapper = "__ct__15ItSpAreasMapperFv"
+# the boot control block's first doubleword points at the memory configuration; the u32 at +4
+# of that area is main store in MB
+configuration_pointer = 0x4000
+main_store_field = 4
+# the main-store cards in that area: the present bits (card i is bit 0x80 >> i) and the functional
+# bits, a doubleword pointer per card to its record, and the leading bytes of the area a record
+# lies in; in a record, the card's size in MB (u32) and its status byte (0 = operational)
+card_present_byte = 0
+card_functional_byte = 2
+card_pointers = 8
+card_slots = 8
+card_record_length = 0x98
+card_size_field = 0x20
+card_status_byte = 0x44
+card_area_copied = 0x2000
+# the environment-mode byte and the console-mode byte beside it
+environment_mode_byte = 0x4078
+console_mode_byte = 0x4079
+# the doubleword the processors count themselves in at reset
+processor_counter = 0xF8
+# the boot control block's pointer to processor area 0 (SPRG0 of the first processor; the
+# areas are 0x1000 apart), and the offset in a processor area of the cache description the
+# hardware's service processor leaves there (+0x920 instruction cache KB and block, +0x928 data
+# cache KB and line, +0x930 L2, +0x938 L3)
+processor_area_pointer = 0x4010
+processor_cache_vpd = 0x920
+# the offsets in a processor area of the processor's cycle time and time-base period the
+# hardware's service processor leaves there (u32 each: the period in 2^-20 time-of-day units --
+# 4.096e9 a second -- per time-base tick, the cycle time in 2^-22 units)
+processor_cycle_time = 0x430
+processor_time_base_period = 0x434
+# the offset in processor area 0 of the processor's type, which the service processor leaves
+# there: the processor feature, 4 EBCDIC bytes (the model at +0x415 is left 0: the guest shows 000)
+processor_type_vpd = 0x410
+# the boot control block's and the NACA's pointers to the I/O VPD blob the hardware's service
+# processor leaves
+io_vpd_pointer = 0x4028
+io_vpd_naca_pointer = 0x10028
+# the interrupt controller's register block (real), which every processor area points at
+interrupt_controller = 0xFFFF80100000
+interrupt_controller_size = 0x2000
+# where the direct-store error interrupt enters, and the processor-area byte that says a
+# direct-store error is expected
+direct_store_error_entry = 0x1010
+processor_area_error_expected = 0xCA
+# the static-directory gate's check: the fixed area the gate's pointer register must name (real)
+fixed_area = 0x10000
+
+[image.attention]
+# The service processor's attention area (V3R6's code, the hardware environment): before an
+# `attn` (the PowerPC AS "service processor attention", primary opcode 0, extended opcode 256)
+# the guest leaves what it wants in an area whose address the boot control block holds in the
+# doubleword at area_pointer.  A request is a slot at `request`: the processor's id (u8), the
+# command (u8 at `command`), a halfword and a doubleword; the guest suspends its buses,
+# attends and expects to run on.  A termination writes its record at `terminate` and, last,
+# terminate_mark in the record's first halfword; it never expects to run on.  The machine
+# resumes the processor after a command in `resume`, consuming it (the command byte cleared);
+# any other command, a set terminate mark, or no area ends the machine.
+# 0x11: SmMsInitialize::signalSpAddressTranslationReady's (no answer read back).
+area_pointer = 0x4040
+request = 0x200
+command = 0x201
+terminate = 0x280
+terminate_mark = 0x0101
+resume = [0x11]
+
+[image.requests]
+# the words of the reserved primary opcode the processor hands back to the machine: the halt,
+# and a log record (r3 = the record, r4 = its length)
+halt = 0xF060002F
+log_record = 0xF064285A
+# the hypervisor call the machine takes rather than delivers: the orderly power-off
+power_off_call = 0x8000000000000001
+
+[image.load_source]
+# an installed load source keeps a static directory: a header page with this eyecatcher (EBCDIC)
+# at static_eyecatcher_at and its version (EBCDIC, static_version_length bytes) at
+# static_version, and a table page.  Neither page is declared: the header of every 520-byte
+# sector names, in its u32 at sector_address (the low 12 bits aside), the address of the page
+# the sector keeps (the low 32 bits of its virtual address, (segment << 24) | offset, the form
+# every address below is in).  A directory's header page is a page whose first sector names
+# static_directory and that carries the eyecatcher; its table page is
+# (directory_table - static_directory) >> 12 pages after it, and its first sector names
+# directory_table.  A disk may keep a directory for older code beside the one in use,
+# describing no licensed internal code: the static directory is the first, in the disk's
+# order, whose records put lid_directory on a page carrying the LID directory's eyecatcher.
+# Both pages carry record_length-byte records, the header page's starting at header_records; a
+# record opening ffffffff is an extent of a segment kept on contiguous pages: the u16 at
+# extent_id is the top 16 bits of the address ((segment << 24) | offset) the extent starts at,
+# the u32 at extent_base_page its first page, and the byte at extent_size_code its length,
+# 1 << ((code >> extent_size_shift) - extent_size_bias) bytes (f8 16 MB, f0 8 MB, e8 4 MB, e0
+# 2 MB, d8 1 MB).  A segment may be kept as several extents.  The page of an address in an
+# extent is base + page_bias + ((address - start) >> 12); a segment's page 0 is its own header
+# page, and an object at offset 0 contains it.  An address in no extent is not on the load
+# source.
+static_directory = 0x09000000
+directory_table = 0x09008000
+sector_address = 0x4
+header_records = 0x100
+page_bias = 0x108
+eyecatcher = "STATIC DIRECTORY"
+static_eyecatcher_at = 0x20
+static_version = 0x30
+static_version_length = 8
+# the segments (the first and the last) the link loader pages licensed internal code in from:
+# code in no placed object, run at the segment's own effective address (ffffffff_SS000000 +
+# its offset).  A segment of the range the static directory does not name is not read.
+linked_code_segments = [0xC1, 0xCA]
+record_length = 0x18
+extent_id = 0x4
+extent_base_page = 0x12
+extent_size_code = 0x16
+extent_size_shift = 3
+extent_size_bias = 7
+# and a LID directory, which says where each copy of each object is kept, at the address
+# lid_directory ((segment << 24) | offset) the static directory places: opening with a
+# lid_header_length-byte header (the record count in its first word under lid_count_mask, this
+# eyecatcher (EBCDIC) at lid_eyecatcher_at), then one lid_record_length-byte record per LID: the LID at +0, its
+# size in lid_unit-byte units at lid_size_units, where it is kept at lid_location (a doubleword:
+# ffffffff, the segment id, the 24-bit offset in the segment; any other high word is not a
+# segment), and the u32 at lid_first_sector the copy's first 512-byte sector on the disk (its
+# page * 8), which must be where the static directory puts that address.  An object's A copy is
+# kept under its own id, its B copy under the id with b_copy_lid_bit set.
+# No segment is declared: an A or B IPL places each copy from where this directory keeps it.
+lid_directory = 0x90011000
+lid_directory_eyecatcher = "Directory"
+lid_eyecatcher_at = 0x4
+lid_header_length = 0x20
+lid_record_length = 0x20
+lid_count_mask = 0xFFFF
+lid_size_units = 0x8
+lid_unit = 0x200
+lid_location = 0x10
+lid_first_sector = 0x4
+b_copy_lid_bit = 0x8000
+
+[image.symbols]
+# a function's descriptor and its traceback record, which the function names are read from: a
+# descriptor opens with descriptor_header, holds the function's entry (a doubleword) at
+# descriptor_entry and its name (an EBCDIC identifier, ending in a zero byte) at
+# descriptor_name; a traceback record opens with traceback_mark (EBCDIC).  The header's byte at
+# descriptor_format is the descriptor's format version, not part of its layout: a descriptor of
+# any version but 0 (zeros are no descriptor) is read with this layout, the header's other bytes
+# as declared here (the versions read are counted where the tables are built: LOADSRC|)
+descriptor_header = [0x01, 0x00]
+descriptor_format = 0x00
+descriptor_entry = 0x08
+descriptor_name = 0x38
+traceback_mark = "TBTB"
+
+[image.self_description]
+# the description the copy's link step wrote of it: a nucleus block in the vector object and
+# service blocks (in the vector object and/or the service object), each opening with its
+# eyecatcher (EBCDIC).  In a block's header: the copy's side (nucleus block: 0 A, 1 B; a D IPL
+# places an A copy), and from segment_list up to segment_list_end the segments the copy's
+# objects are kept in (zero bytes are unused).  The entry count is a u32 at <kind>_count; the
+# entries follow at `entries`, `entry_length` bytes each, the segment an entry maps at
+# `entry_segment`.  A block holds at most entries_max entries.
+nucleus_eyecatcher = "LL  Nucleus Data"
+service_eyecatcher = "LL  Service Data"
+side_byte = 0x20
+sides = { a = 0x00, b = 0x01 }
+segment_list = 0x21
+segment_list_end = 0x40
+nucleus_count = 0x60
+service_count = 0x50
+entries = 0x80
+entry_length = 0x10
+entry_segment = 0x8
+entries_max = 40
+# the nucleus block's u32 at format_word is the format its link step wrote the copy's blocks
+# in; a format named in header_formats keeps the side byte and the segment list where it says
+# (every block of the copy, the service blocks too), any other where the keys above say.
+# Format 2 (V4R3's install disc) opens the side byte straight after the format word and maps
+# no storage in its entries (count 0): its code executes at its real address's forms.
+format_word = 0x10
+header_formats = { format_2 = { side_byte = 0x14, segment_list = 0x15, segment_list_end = 0x40 } }
+# an entry maps a run of real storage at an effective address: the IPL-type mask byte, the real
+# address (u32) and the run's length (u32); the segment byte at entry_segment and the 24-bit
+# offset after it name the effective address, segmented_ea | segment << 24 | offset, or with
+# segment 0 unsegmented_ea | offset.  These entries are where the placed code executes: an
+# instruction at a mapped real address executes under ea + (real - entry real), and is also
+# reached with the high word 0, with bit 0 set (the 1 << 63 form) and at its bare real address.
+# Nothing per object is declared.
+entry_mask = 0x0
+entry_real = 0x4
+entry_size = 0xC
+segmented_ea = 0xFFFFFFFF00000000
+unsegmented_ea = 0x8000000000000000
+
+[image.console]
+# The console's panels as the image paints them: what the operator's CONSOLE events read off the
+# display (`solstice.panel.ConsolePanels`).  The machine's code names none of this text.
+# the panel identifier (row 1, the first eight characters) of the AS/400 logo panel, the first
+# panel the system shows; it is how the logo panel is recognised
+logo_panel_id = "05401009"
+# the labels whose values a progress panel shows (minutes)
+estimated_time_label = "Estimated time"
+elapsed_time_label = "Elapsed time"
+# the disk-selection confirmation panel, and the heading of its table of units (the row under it
+# is the unit chosen: serial, type, model)
+disk_selected_text = "Disk selected"
+disk_serial_heading = "Serial Number"
+
+# ---- what the I/O hardware tells the processor about itself during IPL ----------------------
+
+[roles."io_vpd.entry_read"]
+kind = "site"
+symbol = "getNumber__14XmPiranhaIoVpd"
+rule = "vpd_reader"
+purpose = "the I/O VPD's reader: the IOP's VPD entry is delivered into the area this load names"
+
+[roles."io_presence.gate_sba"]
+kind = "site"
+symbol = "iplBucc__22XmPiranhaSbaCopperBucc"
+rule = "null_tested_global"
+params = { load_window = 6, test_window = 3 }
+purpose = "the first reader of the I/O presence latch: the latch is delivered into the cell it loads"
+
+[roles."io_presence.gate_spd"]
+kind = "site"
+symbol = "iplBus__15XmPiranhaSpdBus"
+rule = "null_tested_global"
+params = { load_window = 6, test_window = 3 }
+purpose = "the second reader of the I/O presence latch"
+
+# ---- the guest's service-processor interface ---------------------------------------------------
+
+[roles."sp.mailbox.send"]
+kind = "site"
+symbol = "ioMFCEBusMessageSend__FP17IoMFCEMessageDatai"
+rule = "entry_past_toc"
+purpose = "a message to the service processor"
+
+[roles."sp.mailbox.send_resident"]
+kind = "site"
+symbol = "ioMFCEBusMessageSendResident__FP17IoMFCEMessageData"
+rule = "entry_past_toc"
+purpose = "a message to the service processor from a resident buffer"
+
+[roles."sp.mailbox.ack_sync"]
+kind = "site"
+symbol = "ioMFCEAckMessageSynchReceive__FP17IoMFCEMessageData"
+rule = "entry_past_toc"
+purpose = "the service processor's acknowledgement, awaited"
+
+[roles."sp.mailbox.ack_async"]
+kind = "site"
+symbol = "ioMFCEAckMessageAsynchReceive__Fv"
+rule = "entry_past_toc"
+purpose = "the service processor's acknowledgement, polled"
+
+[roles."sp.dma_to_sp"]
+kind = "site"
+symbol = "ioMFDmaToSP__FUtPvT1i"
+rule = "entry_past_toc"
+purpose = "a DMA transfer into the service processor's storage"
+
+[roles."sp.pure_virtual"]
+kind = "site"
+symbol = "__PureVi"
+rule = "trap_return"
+purpose = "the trap every abstract method's slot points at: the control that nothing reached the interface around its methods"
+
+[roles."sp.service_log_add"]
+kind = "site"
+symbol = "addEntry__6DstLog"
+rule = "forwarded_entry"
+purpose = "an entry appended to the service tools' log"
+
+[roles."sp.interface_init"]
+kind = "site"
+symbol = "ioMFSPInit__FP9XmBusUnit"
+rule = "guarded_unbound_call"
+params = { guard_window = 12 }
+purpose = "the construction of the service-processor interface object when no bus unit is named"
+
+[roles."sp.interface_ctor.spd"]
+kind = "function"
+symbol = "__ct__23IoMFSPInterfaceSpdBusHwFv"
+purpose = "the bus-attached interface's constructor: the vtable it installs is read, not run"
+
+[roles."sp.interface_ctor.lp"]
+kind = "function"
+symbol = "__ct__17IoMFSPInterfaceLpFv"
+purpose = "the partition interface's constructor: the vtable it installs is read, not run"
+
+# ---- storage management --------------------------------------------------------------------------
+
+[roles."storage.static_directory_gate"]
+kind = "site"
+symbol = "constructStaticDirectory"
+rule = "mode_gate"
+params = { mode_byte = 0x78, type_byte = 0x16, chain_window = 12 }
+purpose = "the environment-mode test that decides whether the static directory's microcode section is copied from the layout table"
+
+# A size check the guest makes only in the simulator mode; answered as the hardware mode for a
+# copy that would fail it.
+[roles."storage.heap_simulator_check"]
+kind = "site"
+symbol = "__ct__Q2_14SmMsInitialize6MsHeapFv"
+rule = "simulator_mode_check"
+params = { mode_byte = 0x78, test_window = 4, guard_window = 32, operand_window = 256 }
+purpose = "the main-store heap's simulator-mode size check: answered as the hardware mode for a copy that would fail it"
+
+# ---- the service tools ------------------------------------------------------------------------
+
+# The console choice of the service tools an IPL type C starts: answered as the hardware mode,
+# so they take the twinax console.
+[roles."ide.console_choice"]
+kind = "linked_site"
+symbol = "getPrimaryConsoleDrv__19IdeDisplayDeviceMgrFPv"
+rule = "simulator_choice"
+params = { mode_byte = 0x78, source_window = 4, test_window = 6, alloc_window = 4, null_window = 6 }
+purpose = "the service tools' console choice: answered as the hardware mode, so they take the twinax console"
+
+# ---- the clock --------------------------------------------------------------------------------
+
+# Its callers load r2 themselves and enter past the prologue's TOC load, where the entry is found.
+[roles."clock.fast_forward_entry"]
+kind = "site"
+symbol = "rmtmFastForwardTimers"
+rule = "entry_past_toc"
+purpose = "the system's timer fast-forwarder, where its caller enters it (past the prologue's TOC load): a chassis that refuses the fast-forward returns from there"
+
+# ---- the front panel ----------------------------------------------------------------------------
+
+[roles."panel.src_post"]
+kind = "function"
+symbol = "displayIt__17IoMFSystemRefCode"
+purpose = "a system reference code posted for display"
+
+[roles."panel.src_post_ide"]
+kind = "function"
+symbol = "displaySrc__16IdeSystemRefCode"
+purpose = "a system reference code the service tools post"
+
+# ---- the processor ------------------------------------------------------------------------------
+
+[roles."processor.reserved_opcode"]
+kind = "opcode"
+opcode = 60
+purpose = "the environment's service requests: the words of the reserved primary opcode"

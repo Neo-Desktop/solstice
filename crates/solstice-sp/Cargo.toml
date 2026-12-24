@@ -1,0 +1,10 @@
+[package]
+name = "solstice-sp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The service processor: the guest's service-processor interface, its CE-bus message table, its battery clock and its front panel."
+
+[dependencies]
+solstice-formats = { path = "../solstice-formats" }

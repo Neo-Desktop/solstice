@@ -1,0 +1,9 @@
+[package]
+name = "solstice-processor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The processor as the machine sees it: a trait any instruction-set interpreter implements, and the types it shares."
+
+[dependencies]

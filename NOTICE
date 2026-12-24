@@ -1,0 +1,59 @@
+solstice -- an AS/400 simulator.
+
+Copyright 2026 neutronstarz and the Solstice contributors (see AUTHORS)
+
+The code and the documentation are licensed under the MIT License; see LICENSE.
+
+The program embeds one work of others: a subset of the 3270 font (3270-Regular.otf, from
+https://github.com/rbanffy/3270font), which the System/38 console window draws its
+screen in; crates/solstice-system/src/assets/README.md says what the subset holds and how
+it is made. It is distributed under the following terms, which every copy of the
+program, source or binary, carries in this file and in
+crates/solstice-system/src/assets/3270-LICENSE.txt:
+
+Copyright 2022 The 3270font Authors (https://github.com/rbanffy/3270font)
+
+Copyright (c) 2011-2022, Ricardo Banffy.
+Copyright (c) 1993-2011, Paul Mattes.
+Copyright (c) 2004-2005, Don Russell.
+Copyright (c) 2004, Dick Altenbern.
+Copyright (c) 1990, Jeff Sparkes.
+Copyright (c) 1989, Georgia Tech Research Corporation (GTRC), Atlanta, GA 30332.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimer.
+
+    * Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the documentation
+      and/or other materials provided with the distribution.
+
+    * Neither the name of Ricardo Banffy, Paul Mattes, Don Russell,
+      Dick Altenbern, Jeff Sparkes, GTRC nor the names of their contributors
+      may be used to endorse or promote products derived from this software
+      without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL RICARDO BANFFY, PAUL MATTES, DON RUSSELL, DICK ALTENBERN, JEFF
+SPARKES OR GTRC BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT
+OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+This project does not include, and never distributes, any IBM software, firmware,
+microcode, install media, manuals, or excerpts of them. OS/400 install media and IBM
+manuals are the user's own property, obtained and licensed separately, and are
+referenced only by identifier. Nothing in this repository is
+derived from the text of IBM publications; the documentation describes the contract
+the simulated hardware presents, in this project's own words.
+
+AS/400, OS/400, PowerPC and IBM are trademarks of International Business Machines
+Corporation. This project is not affiliated with or endorsed by IBM.

@@ -1,0 +1,3 @@
+# What each file outside solstice-host may still say of the host (tests/boundary.rs):
+# FILE RULE COUNT.  Counts only fall; a file reaches none by moving its host calls
+# into solstice-host.

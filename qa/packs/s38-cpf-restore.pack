@@ -1,0 +1,160 @@
+# The System/38 with CPF: the libraries on the distribution tape that the install does not
+# restore.  The CPF install (s38-cpf.pack, phase 7) reads the tape's first four files, QFILE,
+# QSYS, QFILEIOC and QSYS again.  Files 5 to 8 stay on the reel for the operator: QFILEUPR (the
+# user profiles), QGDDM, QUSRSYS and QHLPSYS.  This pack restores them from an installed system.
+#
+# Phase 1 IPLs the installed system to the COMMAND ENTRY DISPLAY and keeps it for the others.
+# Phase 2 restores files 5-8 in IBM's order, each from its file's sequence number: the user
+# profiles first (the system in its restricted state), then QUSRSYS, QGDDM and QHLPSYS, then the
+# private authorities.  For the restore the operator holds the system operator's message queue
+# (CHGMSGQ DLVRY(*HOLD)): restoring QUSRSYS rebuilds some 25 access paths, each with a message to
+# QSYSOPR, and a break message that comes while the console's command waits for a lock can end
+# that command.  The rebuilds go on after the restore ends; after RSTAUT the phase displays the
+# queue until the last rebuild's message is in, pages back to its oldest messages to find the
+# first rebuild's, and sets the queue to *BREAK again.  Phase 3 IPLs that system again
+# and displays each library.  Phases 4 and 5 restore QGDDM with the sequence number left to its
+# default, *SEARCH, so CPF finds the file by its label: each open spaces on from where the last
+# one left the reel.  Phase 5 creates the library first, as an operator may: CPF then restores
+# into it and counts one object not restored.
+#
+# It starts from the installed system s38-cpf.pack keeps as `cpf`:
+#
+#   solstice-qa run qa/packs/s38-cpf.pack --keep --phases 1-7 --media DIR
+#   solstice-qa run qa/packs/s38-cpf-restore.pack --from qa-results/<that run>/kept --media DIR
+#
+# The 3430's control unit QTAPEA is offline after an IPL from the disk: each phase varies it and
+# QTAPE5 on before the first tape command.
+
+release S38-CPF-RESTORE
+media   tape  = "5714-SS1_R8M0_Control_Pgm_Facility_3-26-87.tap"
+machine --model S38 --main-store 8 --station 0.0=3179-2:23848
+drives  2
+clock   wall
+grace   30s
+
+phase 1 "the installed system IPLed from the disk"
+  from   cpf
+  boot   50
+  budget 5m
+  on "MESSAGE QUEUE - QSYSOPR" key enter
+  step "Enter password to sign on" 2m
+    field 1 "SECOFR"; key enter
+  step "START CONTROL PROGRAM FACILITY PROMPT" 2m
+    key enter
+  step "COMMAND ENTRY DISPLAY" 2m
+  end stop OPERATOR
+  keep installed
+
+phase 2 "the tape's files 5-8 restored in IBM's order, by sequence number"
+  from   installed
+  boot   50 tape
+  budget 20m
+  on "MESSAGE QUEUE - QSYSOPR" key enter
+  step "Enter password to sign on" 2m
+    field 1 "SECOFR"; key enter
+  step "START CONTROL PROGRAM FACILITY PROMPT" 2m
+    key enter
+  step "COMMAND ENTRY DISPLAY" 2m
+    field 1 "VRYCTLU CTLU(QTAPEA) STATUS(*ON)"; key enter
+  step "COMMAND ENTRY DISPLAY" and "QTAPEA) STATUS(*ON)" 2m
+    field 1 "VRYDEV DEV(QTAPE5) STATUS(*ON)"; key enter
+  step "COMMAND ENTRY DISPLAY" and "VRYDEV" 2m
+    field 1 "TRMSBS SBS(*ALL) OPTION(*IMMED)"; key enter
+  step "System terminated to restricted state" 2m      # RSTUSRPRF wants every subsystem ended
+    key enter
+  step "COMMAND ENTRY DISPLAY" and "TRMSBS" 2m
+    field 1 "CHGMSGQ MSGQ(QSYSOPR) DLVRY(*HOLD)"; key enter
+  step "COMMAND ENTRY DISPLAY" and "DLVRY(*HOLD)" 2m   # the restore's messages wait on the queue
+    field 1 "RSTUSRPRF DEV(QTAPE5) SEQNBR(5)"; key enter
+  step "COMMAND ENTRY DISPLAY" and "SEQNBR(5)" 3m      # file 5, QFILEUPR
+    expect screen "Restored 14 user profiles"
+    field 1 "RSTLIB SAVLIB(QUSRSYS) DEV(QTAPE5) VOL(*MOUNTED) SEQNBR(7)"; key enter
+  step "COMMAND ENTRY DISPLAY" and "SEQNBR(7)" 4m
+    expect screen "Restored 112 objs from QUSRSYS to QUSRSYS"
+    field 1 "RSTLIB SAVLIB(QGDDM) DEV(QTAPE5) VOL(*MOUNTED) SEQNBR(6)"; key enter
+  step "COMMAND ENTRY DISPLAY" and "SEQNBR(6)" 4m
+    expect screen "Restored 208 objs from QGDDM to QGDDM"
+    field 1 "RSTLIB SAVLIB(QHLPSYS) DEV(QTAPE5) VOL(*MOUNTED) SEQNBR(8)"; key enter
+  step "COMMAND ENTRY DISPLAY" and "SEQNBR(8)" 4m
+    expect screen "Restored 10 objs from QHLPSYS to QHLPSYS"
+    field 1 "RSTAUT"; key enter
+  step "COMMAND ENTRY DISPLAY" and "authorities restored" 4m   # one of QPSR's names a library not on the tape
+    expect screen "Not all profiles had all authorities restored."
+    field 1 "DSPMSG MSGQ(QSYSOPR)"; key enter
+  step "Delivery: *HOLD" and "Access path rebuilt for mbr QAOSDL06" 3m   # the last rebuild's
+    on "Delivery: *HOLD" key enter                     # the rebuilds go on after the restore: wait
+    on "COMMAND ENTRY DISPLAY" sleep 5s; field 1 "DSPMSG MSGQ(QSYSOPR)"; key enter
+    key rolldown                                       # newest first, six to a page: page back
+  step "Delivery: *HOLD" and "System terminated to restricted state" 1m   # the queue's oldest page
+    on "Delivery: *HOLD" key rolldown
+    expect screen "Access path rebuilt for mbr QAOSAL11"   # the first of QUSRSYS's rebuilds
+    key enter
+  step "COMMAND ENTRY DISPLAY" and "DSPMSG" 1m
+    field 1 "CHGMSGQ MSGQ(QSYSOPR) DLVRY(*BREAK)"; key enter
+  step "COMMAND ENTRY DISPLAY" and "DLVRY(*BREAK)" 1m
+  end stop OPERATOR
+  keep restored
+
+phase 3 "the restored libraries after an IPL"
+  from   restored
+  boot   50
+  budget 8m
+  on "MESSAGE QUEUE - QSYSOPR" key enter
+  step "Enter password to sign on" 2m
+    field 1 "SECOFR"; key enter
+  step "START CONTROL PROGRAM FACILITY PROMPT" 2m
+    key enter
+  step "COMMAND ENTRY DISPLAY" 2m
+    field 1 "DSPLIB LIB(QUSRSYS)"; key enter
+  step "LIBRARY DISPLAY" and "QUSRSYS" 1m
+    key enter
+  step "COMMAND ENTRY DISPLAY" and "DSPLIB LIB(QUSRSYS)" 1m
+    field 1 "DSPLIB LIB(QGDDM)"; key enter
+  step "LIBRARY DISPLAY" and "QGDDM" 1m
+    key enter
+  step "COMMAND ENTRY DISPLAY" and "DSPLIB LIB(QGDDM)" 1m
+    field 1 "DSPLIB LIB(QHLPSYS)"; key enter
+  step "LIBRARY DISPLAY" and "QHLPSYS" 1m
+    key enter
+  step "COMMAND ENTRY DISPLAY" and "DSPLIB LIB(QHLPSYS)" 1m
+  end stop OPERATOR
+
+phase 4 "RSTLIB finds QGDDM on the reel by its label"
+  from   installed
+  boot   50 tape
+  budget 10m
+  on "MESSAGE QUEUE - QSYSOPR" key enter
+  on "Function check" fail "a function check in CPF's restore"
+  step "Enter password to sign on" 2m
+    field 1 "SECOFR"; key enter
+  step "START CONTROL PROGRAM FACILITY PROMPT" 2m
+    key enter
+  step "COMMAND ENTRY DISPLAY" 2m
+    field 1 "VRYCTLU CTLU(QTAPEA) STATUS(*ON)"; key enter
+  step "COMMAND ENTRY DISPLAY" and "QTAPEA) STATUS(*ON)" 2m
+    field 1 "VRYDEV DEV(QTAPE5) STATUS(*ON)"; key enter
+  step "COMMAND ENTRY DISPLAY" and "VRYDEV" 2m
+    field 1 "RSTLIB QGDDM QTAPE5 VOL(*MOUNTED) MBROPT(*ALL)"; key enter   # SAVLIB and DEV by position: the line holds 58
+  step "Restored 208 objs from QGDDM to QGDDM" 6m      # SEQNBR(*SEARCH): files 1-5 passed, file 6 found by its label
+  end stop OPERATOR
+
+phase 5 "the library created first, then RSTLIB by label"
+  from   installed
+  boot   50 tape
+  budget 10m
+  on "MESSAGE QUEUE - QSYSOPR" key enter
+  on "Function check" fail "a function check in CPF's restore"
+  step "Enter password to sign on" 2m
+    field 1 "SECOFR"; key enter
+  step "START CONTROL PROGRAM FACILITY PROMPT" 2m
+    key enter
+  step "COMMAND ENTRY DISPLAY" 2m
+    field 1 "VRYCTLU CTLU(QTAPEA) STATUS(*ON)"; key enter
+  step "COMMAND ENTRY DISPLAY" and "QTAPEA) STATUS(*ON)" 2m
+    field 1 "VRYDEV DEV(QTAPE5) STATUS(*ON)"; key enter
+  step "COMMAND ENTRY DISPLAY" and "VRYDEV" 2m
+    field 1 "CRTLIB QGDDM"; key enter
+  step "COMMAND ENTRY DISPLAY" and "CRTLIB QGDDM" 1m
+    field 1 "RSTLIB QGDDM QTAPE5 VOL(*MOUNTED) MBROPT(*ALL)"; key enter
+  step "Restored 207 objs from QGDDM to QGDDM, 1 not restored" 6m
+  end stop OPERATOR

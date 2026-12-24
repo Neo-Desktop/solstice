@@ -1,0 +1,76 @@
+# V4R5, installed, taken into the restricted state under the hardware environment: the guest's
+# clock against the host's on a system as idle as OS/400 can be made.
+#
+# The pack starts from the disk `qa/packs/v4r5-install-hardware.pack` keeps as `os` (phase 2) --
+# name the directory holding it with --from -- and runs one phase: an attended IPL (keylock
+# manual, type A), "Perform an IPL" at the IPL or Install the System menu, the security officer
+# signed on, F3 past the attended IPL's PTF display, and on IPL Options "Start system to
+# restricted state" set to Y with the date and time left as they are.  The IPL completes with the controlling subsystem alone, no other
+# subsystem, writer or communications job: the console's job is the only one that can run.
+# WRKACTJOB then reads the guest's clock against the host's, and reads it again after two and
+# after five idle minutes, the expectations the pack is for; a system in the restricted state
+# ends with PWRDWNSYS, which powers the machine off and ends the run.
+#
+# The restricted state is also what a licensed-program install asks for, so this is the pack
+# that one would carry on from.
+#
+# The pack runs on the wall clock: guest time 1:1 with the host's, the time of day the host's
+# at init.  An IPL Options anywhere but where the pack expects it, a program message at sign-on,
+# and the system asking its serial number or unique identifier fail the phase outright; the
+# operator's message queue breaks at the console on an attended IPL (a one-volume install has no
+# QHLPSYS library, and the system says so), and the pack reads past it.  The clock the system
+# shows stands a few seconds behind the host's from the first panel of the IPL on, the same on
+# every IPL: the IPL's own reading of the time of day (a time typed on IPL Options, by contrast,
+# is applied as Enter is pressed).  The drift is the difference between the three readings.  The
+# phase's instruction count is the measure of its idleness: the restricted state at the
+# declared rate is a few per cent of a host core.
+
+release V4R5
+machine --serial 10-54321 --unique-id 0004AC054321 --station 0.0=3179-2:9511 --station 1.0=3179-2:9512 --printer 3.0 --disk-unit 1=6718 --load-source 1 --ethernet ""
+chassis machine environment = "hardware"
+clock   wall
+grace   60s
+
+let QSECOFR_PW = "QATEST1"       # the security officer's password the install pack set
+
+on "Display Messages" key enter             # QSYSOPR breaks at the console on an attended IPL: a one-volume install's "Library QHLPSYS in SYSVAL QSYSLIBL not found"
+on "Display Program Messages" fail "a program message at sign-on"
+on "Change System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on "Confirm System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on "Confirm System Unique Identifier" fail "the system asks its unique identifier: the service processor's store lost what init wrote"
+wait "in Progress"
+
+phase 1 "restricted state"
+  from   os                                    # the installed system the install pack kept
+  boot   A M                                   # an attended IPL: keylock manual
+  budget 30m
+  stall  5m
+  fail   src "A6005090"                        # the disk-configuration checker's "start-up failed"
+  step ipl 1 1m
+  step src "C6004300" 2m                       # the licensed internal code's IPL is under way
+  step "IPL or Install the System" 3m
+    field 1 "1"; key enter                     # perform an IPL
+  step src "C6004065" 3m                       # start operating system is executing
+  step src "C9002810" 3m                       # OS/400 reclaims the machine
+  step "Sign On" and not "Dedicated Service Tools" 5m
+    field 1 "QSECOFR"; field 2 $QSECOFR_PW; key enter
+  step "Select Products to Work with PTFs" 3m  # the attended IPL's first display: no PTFs to apply
+    key f3
+  step "IPL Options" 3m                        # the date and time as they are; restricted state;
+    at 11 47 "Y"; at 14 47 "N"; key enter      # no major system options
+  step src "C9002F00" 5m                       # OS/400 IPL complete
+  step "AS/400 Main Menu" 5m
+    on "Edit Rebuild of Access Paths" key enter
+    on "Edit Check Pending Constraints" key enter
+    on "Sign-on Information" key enter
+    fill "Selection or command" "WRKACTJOB"; key enter
+  step "Work with Active Jobs" 2m              # the guest's clock against the host's at once,
+    expect screen "QBASE"; expect time within 10s; sleep 2m; key f5   # the controlling subsystem, alone
+  step "Work with Active Jobs" 2m              # after two idle minutes,
+    expect time within 10s; sleep 3m; key f5
+  step "Work with Active Jobs" 2m              # and after five
+    expect time within 10s; key f3
+  step "AS/400 Main Menu" 2m
+    fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  step src "D9002740" 3m                       # the power-down begins
+  end exit GUEST                               # the system powers the machine off: a booted run ends

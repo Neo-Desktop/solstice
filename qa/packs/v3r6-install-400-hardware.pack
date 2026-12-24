@@ -1,0 +1,96 @@
+# V3R6 from a blank disk on a 9402-400 (processor feature 2130) under the hardware environment,
+# the way an operator would do it at the panel.  Phase 1 selects a type D IPL in manual, powers
+# on, installs the licensed internal code from the install disc (A_MF09573_01) and runs the IPL
+# the system asks for itself (type A) to the disk configuration report.  Phase 2 accepts the new
+# configuration, takes the system password bypass, installs OS/400 from its disc (B2924_01, the
+# disc swapped in before the language feature is confirmed), signs on, answers IPL Options with
+# the host's clock, reaches the Main Menu and powers down.  Phase 3 IPLs type A in normal, signs
+# on, checks the clock on WRKACTJOB and powers down.
+#
+# V3R6 knows the machines of its own day only: the 400's 9162 multifunction IOP and a 2661
+# workstation controller, not the 150's 6756 and 266C.  The system unit underneath is the 150's
+# (--hardware-model 150); the VPD says 400 and 2130, and the system type is the 9401 init
+# writes, which V3R6 takes without asking.  Media are named under the media root (--media DIR|URL).
+
+release V3R6
+media   lic = "V3R6/A_MF09573_01.ISO"
+media   os1 = "V3R6/B2924_01.ISO"
+machine --serial 10-12345 --unique-id 0004AC012345 --station 0.0=3179-2:9511 --printer 3.0 --disk-unit 1=6607 --load-source 1 --model 400 --feature 2130 --hardware-model 150 --environment hardware
+chassis iop type = "9162-001"
+chassis workstation_controller type = "2661-001"
+clock   wall
+grace   60s
+
+on "Change System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on "Confirm System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on "System password bypass period" key enter       # QSYSOPR's break message at sign-on, at times
+wait "in Progress"
+
+phase 1 "licensed internal code"
+  boot   plugin lic                            # plugged in, the install disc in the drive, standing by
+  start  panel keylock M; panel ipl-type D; sleep 1s; panel power on
+  budget 20m
+  stall  5m
+  step ipl 1 1m                                # the panel's power on
+  step src "C6004031" 3m                       # DST has been started (V3R6 shows no logo)
+  step "Install Licensed Internal Code" 3m
+    field 1 "1"; key enter                     # install the licensed internal code
+  step "Install Licensed Internal Code (LIC)" 3m
+    field 1 "2"; key enter                     # install and initialize the system
+  step "Confirmation" 3m
+    key f10
+  step ipl 2 10m                               # the system's own IPL after the install, type A
+  step src "C6004300" 2m                       # static paging is available
+  step "DISK CONFIGURATION WARNING REPORT" 5m
+  end continue
+
+phase 2 "operating system"
+  boot   continue
+  budget 120m
+  stall  20m
+  wait "Message"
+  step "DISK CONFIGURATION WARNING REPORT" 3m
+    key f10                                    # accept the new configuration
+  step "Verification of System Password Failed" 5m
+    field 1 "2"; key enter                     # bypass the system password
+  step "F9=" 2m
+    key f9
+  step "IPL or Install the System" 5m
+    field 1 "2"; key enter                     # install the operating system
+  step "Confirm install of OS/400" 3m
+    key enter
+  step "Select a Language Group" 3m
+    key enter                                  # 2924, the feature installed
+  step "Confirm Language Feature" 3m
+    media load os1; key enter
+  step src "C6004065" 5m                       # start operating system is executing
+  step "Install the Operating System" 5m
+    key enter                                  # the defaults: the date and time are the system's
+  step "Sign On" and not "Dedicated Service Tools" 110m
+    field 1 "QSECOFR"; key enter               # security level 10 as shipped: no password field
+  step "IPL Options" and ".      /    /      MM" 5m   # blank, as after an install: the host's clock
+    at 5 47 $NOW_MONTH; at 5 52 $NOW_DAY; at 5 57 $NOW_YEAR; at 6 47 $NOW_HOUR; at 6 52 $NOW_MINUTE; at 6 57 $NOW_SECOND; key enter
+  step "Set Major System Options" 5m
+    key enter
+  step "AS/400 Main Menu" 10m
+    fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  step src "D6005501" 3m                       # the power-down's last SRC before power is removed
+  end standby
+
+phase 3 "a normal IPL"
+  boot   continue
+  start  panel keylock N; panel ipl-type A; sleep 1s; panel power on
+  budget 10m
+  stall  5m
+  step src "C6004300" 2m                       # static paging from the load source
+  step src "C6004065" 3m                       # start operating system is executing
+  step "Sign On" and not "Dedicated Service Tools" 5m
+    field 1 "QSECOFR"; key enter
+  step "AS/400 Main Menu" 3m
+    fill "Selection or command" "WRKACTJOB"; key enter
+  step "Work with Active Jobs" 2m
+    expect time within 10s; key f3
+  step "AS/400 Main Menu" 2m
+    fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  step src "D6005501" 3m
+  end standby

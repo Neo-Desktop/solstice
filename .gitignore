@@ -1,0 +1,15 @@
+# Build products and environments.
+crates/target/
+
+# The user's media and machines never enter the repository.
+*.iso
+*.iso.bz2
+*.iso.gz
+*.udf
+*.udf.bz2
+*.udf.gz
+*.img
+
+# Editor / OS noise.
+.DS_Store
+.claude/

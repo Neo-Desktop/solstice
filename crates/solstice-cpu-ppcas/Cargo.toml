@@ -1,0 +1,17 @@
+[package]
+name = "solstice-cpu-ppcas"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+solstice-processor = { path = "../solstice-processor" }
+solstice-formats = { path = "../solstice-formats" }
+
+# `cargo run -p solstice-cpu-ppcas --example snippet -- FILE`: the snippet runner (docs/snippet.md).
+# `test = true` runs its tests under `cargo test -p solstice-cpu-ppcas`.
+[[example]]
+name = "snippet"
+path = "examples/snippet/main.rs"
+test = true

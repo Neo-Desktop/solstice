@@ -1,0 +1,11 @@
+[package]
+name = "solstice-cpu-impi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "IMPI, the CISC AS/400's System/38-lineage instruction set: decoder, disassembler and the processor that runs its licensed internal code."
+
+[dependencies]
+solstice-formats = { path = "../solstice-formats" }
+solstice-processor = { path = "../solstice-processor" }

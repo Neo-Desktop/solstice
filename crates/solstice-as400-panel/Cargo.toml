@@ -1,0 +1,14 @@
+[package]
+name = "solstice-as400-panel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "An AS/400 system unit's control panel in a window: a client of a running machine's control port."
+
+[[bin]]
+name = "solstice-as400-panel"
+path = "src/main.rs"
+
+[dependencies]
+solstice-system = { path = "../solstice-system" }

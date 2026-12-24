@@ -1,0 +1,10 @@
+[package]
+name = "solstice-cpu-mcs51"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "An MCS-51 (8031/8051) microcontroller: its instruction set, timers, serial port and interrupts."
+
+[dependencies]
+solstice-formats = { path = "../solstice-formats" }

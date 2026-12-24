@@ -1,0 +1,11 @@
+[package]
+name = "solstice-wsc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "A twinax workstation controller board: the controller's own x86 code on an emulated 80286, its bus mailbox, timer and twinax line, and the display stations on its ports."
+
+[dependencies]
+solstice-cpu-x86 = { path = "../solstice-cpu-x86" }
+solstice-devices = { path = "../solstice-devices" }

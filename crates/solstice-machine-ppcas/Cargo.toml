@@ -1,0 +1,15 @@
+[package]
+name = "solstice-machine-ppcas"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+solstice-formats = { path = "../solstice-formats" }
+solstice-processor = { path = "../solstice-processor" }
+solstice-cpu-ppcas = { path = "../solstice-cpu-ppcas" }
+solstice-machine = { path = "../solstice-machine" }
+
+[dev-dependencies]
+solstice-bus = { path = "../solstice-bus" }

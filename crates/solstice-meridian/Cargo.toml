@@ -1,0 +1,28 @@
+[package]
+name = "solstice-meridian"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Meridian: an SNA link converter for Solstice machines' SDLC lines, onto 802.2 LLC2 on an Ethernet, over TCP by data link switching (DLSw) or to a snusnu concentrator; a program of its own or inside a machine's run."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "meridian"
+path = "src/main.rs"
+
+[features]
+# TLS to a wss:// snusnu concentrator: rustls (ring) and the host's trusted roots, the only
+# crates from outside the workspace.  `--no-default-features` builds without them: no external
+# crate, a wss:// concentrator through a local TLS tunnel.
+default = ["tls"]
+tls = ["dep:rustls", "dep:rustls-native-certs"]
+
+[dependencies]
+solstice-host = { path = "../solstice-host" }
+solstice-lan-iop = { path = "../solstice-lan-iop" }
+solstice-formats = { path = "../solstice-formats" }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"], optional = true }
+rustls-native-certs = { version = "0.8", optional = true }

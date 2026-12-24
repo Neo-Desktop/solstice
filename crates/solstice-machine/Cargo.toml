@@ -1,0 +1,19 @@
+[package]
+name = "solstice-machine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+solstice-host = { path = "../solstice-host" }
+solstice-formats = { path = "../solstice-formats" }
+solstice-processor = { path = "../solstice-processor" }
+solstice-bus = { path = "../solstice-bus" }
+solstice-devices = { path = "../solstice-devices" }
+solstice-iop = { path = "../solstice-iop" }
+solstice-sp = { path = "../solstice-sp" }
+
+
+[dev-dependencies]
+solstice-cpu-ppcas = { path = "../solstice-cpu-ppcas" }

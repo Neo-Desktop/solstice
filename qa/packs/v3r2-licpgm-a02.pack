@@ -1,0 +1,91 @@
+# V3R2 on the CISC A02, from a blank disk to the licensed programs installed: the licensed
+# internal code and the operating system as v3r2-install-a02.pack installs them, then the
+# licensed programs on the same tape from the LICPGM menu.
+#
+# Phase 1 is v3r2-install-a02.pack's: a blank load-source disk (`init --model A02`) and one
+# function 24.  Phase 2 installs the operating system, and its IPL Options
+# start the console's device only, so the system comes up in the restricted state a
+# licensed-program install asks for.  Phase 3 carries on at the LICPGM menu: Install all with
+# the tape loaded again, its completion message on the menu, then the install history
+# (option 50).
+#
+# Main store is 32 MB, the size `init` declares: above 16 MB, so frame words are real
+# addresses shifted by 1 (the F02 packs run the smallest, 8 MB).  `--main-store N` in the
+# machine line runs the same pack at N MB, up to 2040.
+#
+# Media are named under the media root (--media DIR): the V3R2 master tape, one volume that
+# holds the licensed internal code, the operating system and the licensed programs, so the
+# install asks for no next volume (CPA2053), and the pack fails if it does.
+
+release V3R2
+media   master = "V3R2-2924/os400_v3r2master.tap"
+machine --model A02 --main-store 32 --serial 10-1000001 --unique-id 0004AC012345 --station 0.0=3477-FC:23648
+clock   instructions 2026-10-17 8M
+grace   30s
+
+# Every phase: the serial and unique identifier init gave the system must not be asked.
+on   "Change System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on   "CPA2053" fail "the system asks for a next volume: the master tape holds the whole install"
+wait "in Progress"                             # the install's progress screens
+
+phase 1 "licensed internal code"
+  boot   D M master                            # type D, manual, the master tape in the unit
+  budget 3m
+  stall  1m
+  fail   src "A6??6051"                        # the model-unique tape asked for: an A02 is asked for none
+  fail   src "A6*0408"
+  step src "A6??6001" 30s                      # the stand-alone utility asks for a function
+    panel cpfunction 24                        # function 24 (install the licensed internal code)
+  step src "C6??4307" 2m                       # the licensed internal code is installed; the system IPLs
+  end continue
+
+phase 2 "operating system, restricted state"
+  boot   continue
+  budget 60m
+  stall  5m
+  on "Display Messages" key enter              # the system operator's break messages during the install
+  on "End of Job" key enter                    # the install job's end, when automatic configuration moves the console
+  on "Sign On" and "DSP01" field 1 "QSECOFR"; key enter   # the sign-on under the controlling subsystem
+  on "CPI2093" key enter                       # All language objects restored into library
+  on "The tape unit is not ready" field 1 "1"; key enter   # the tape still loading: 1 = try again
+  step "IPL or Install the System" 2m
+    field 1 "2"; key enter                     # Install the operating system
+  step "Confirm Install of Operating System" 1m
+    key enter
+  step "Select a Language Group" 1m
+    key enter                                  # 2924, as shown
+  step "Confirm Language Feature Selection" 1m
+    key enter
+  step "Take defaults" 10m                     # Install the Operating System: the defaults
+    key enter
+  step "Sign On" and not "Dedicated Service Tools" 50m
+    wait "CPI2090"                             # Restoring programs into library: progress
+    field 1 "QSECOFR"; field 2 "QSECOFR"; key enter
+  step "IPL Options" 5m                        # the date and time the system starts with
+    field 1 "10"; field 2 "18"; field 3 "26"
+    field 4 "12"; field 5 "00"; field 6 "00"
+    field 11 "Y"                               # Start this device only: the restricted state
+    key enter
+  step "Set Major System Options" 5m
+    key enter                                  # the defaults
+  step "Main Menu" 10m
+    sleep 10s; fill "Selection or command" "GO LICPGM"; key enter
+  end continue
+
+phase 3 "licensed programs"
+  boot   continue
+  budget 150m
+  stall  5m
+  on "Display Messages" key enter
+  step "Work with Licensed Programs" 2m
+    media load master; sleep 5s; fill "Selection or command" "1"; key enter    # Install all, the tape loaded again
+  step "Manual Install" 3m
+    field 1 "3"; field 2 "TAP01"; key enter    # install option 3, from the tape unit
+  step "Work with Licensed Programs" and "Install all" 120m   # the install is done: back at the menu
+    expect screen "Work with licensed programs function has completed"
+    sleep 5s; fill "Selection or command" "50"; key enter     # Display log for messages
+  step "Display Install History" 2m
+    key enter                                  # from the install's start, as shown
+  step "Display History Log Contents" 2m
+    sleep 3s
+  end stop OPERATOR

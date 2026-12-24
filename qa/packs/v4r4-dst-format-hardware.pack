@@ -1,0 +1,65 @@
+# V4R4's service tools initialize and format a disk unit, and the licensed internal code installs
+# on the unit they cleared, under the hardware environment.  The machine is plugged in and stands
+# by with one blank 6607; a type D IPL in manual from the install disc reaches Install Licensed
+# Internal Code, where option 2 signs on to the dedicated service tools.  Work with disk units,
+# option 5, selects the 6607 for Initialize and Format, and F10 confirms it.
+#
+# The format is the system's "ensure clear": it writes sectors of the unit, issues the unit's
+# Initialize, and reads them back.  A unit whose Initialize leaves data in place fails the read
+# back, and the system posts A6xx0244 (I/O device, "non-zero data detected on the DASD after it
+# had been cleared") and waits at 99 % with xx counting up; the pack fails the phase on the first
+# of them.  After "completed successfully" the install goes on from the service tools menu to the
+# system's own IPL and the disk configuration it reports, which is where the run stops: a unit
+# the format left unusable would not get that far.
+#
+# Media are named under the media root (--media DIR|URL): the install disc of the release.
+
+release V4R4
+media   lic = "V4R4 DemoPkgs/I_BASE_01.iso.bz2"
+machine --serial 10-12345 --unique-id 0004AC012345 --station 0.0=3179-2:9501 --printer 3.0 --disk-unit 1=6607 --load-source 1 --ethernet ""
+chassis machine environment = "hardware"
+clock   wall
+grace   60s
+
+on "IPL Options" fail "IPL Options: the IPL went attended"
+wait "in Progress"
+
+phase 1 "initialize and format, then the licensed internal code"
+  boot   plugin lic                            # plugged in, the install disc in the drive, standing by
+  start  panel keylock M; panel ipl-type D; sleep 1s; panel power on
+  budget 25m
+  stall  5m
+  fail   src "A6??0244"                        # the ensure clear's read back found the unit's data
+  wait "Status"
+  step ipl 1 1m                                # the panel's power on
+  step src "C6004031" 3m                       # DST has been started
+  step "LANGUAGE FEATURE" 3m                   # the logo, with the language feature to confirm
+    key enter
+  step "Confirm Language Group" 3m
+    key enter
+  step "Install Licensed Internal Code" 3m
+    field 1 "2"; key enter                     # work with the dedicated service tools
+  step "Dedicated Service Tools (DST) Sign On" 3m
+    field 1 "QSECOFR"; field 2 "QSECOFR"; key enter   # the release's shipped service tools profile
+  step "Use Dedicated Service Tools" 3m
+    field 1 "2"; key enter                     # work with disk units
+  step "Work with Disk Units" 3m
+    field 1 "5"; key enter                     # initialize and format disk unit
+  step "Select Disk Units for Initialize and Format" 3m
+    field 1 "1"; key enter                     # the 6607
+  step "Confirm Initialize and Format" 3m
+    key f10
+  step "completed successfully" 5m
+    key f12
+  step "Use Dedicated Service Tools" 3m
+    field 1 "1"; key enter                     # install the licensed internal code
+  step "Install Licensed Internal Code (LIC)" 3m
+    field 1 "2"; key enter                     # install and initialize the system
+  step "Confirmation" 3m
+    key f10
+  step "Select Planned Operating System" 10m   # asked during the install, at 70 %
+    field 1 "1"; key enter
+  step ipl 2 5m                                # the system's own IPL after the install
+  step src "C6004300" 2m
+  step "Disk Configuration Attention Report" 10m
+  end stop OPERATOR

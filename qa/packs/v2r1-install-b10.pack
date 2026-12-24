@@ -1,0 +1,72 @@
+# OS/400 V2R1 on a 9404 B10 on IBM's own code (`init --model B10 --own-code`), onto blank disks
+# from a V2R1 distribution tape, to the Main Menu, then a power-down that turns the machine off.
+#
+# The machine: the 2507 MFIOP and the 6140 on their own code, two blank 6100-015 disk units, the
+# console display 2.0.0 (a plain terminal, telnet) and the 5225 printer at 2.0.1 that `init
+# --own-code` declares.  The printer stays: the install makes a printer device of it (PRT01), and
+# a power-down whose PRT01 has no printer at its address ends in the system's check stop, not the
+# power-off.
+#
+# One phase: a type D IPL in manual from the distribution tape, function 24 at the card's panel
+# (install the licensed internal code), the B10's model-unique tape when the utility asks for it,
+# the card's own IPL from the new disk to C6xx4307, where the system waits for the distribution
+# tape to be loaded again; then Install the operating system, language 2924, both disk units
+# into the system ASP, the defaults, the restore, the first sign-on (no password at security
+# level 10), the IPL's displays, the Main Menu, and PWRDWNSYS: the system sets the card's clock,
+# posts D1008000 and the card turns the power off.
+#
+# The medium is named under the media root (--media DIR), as a SIMH .tap file: a V2R1 distribution
+# tape (GO LICPGM option 40 or a SAVSYS cartridge: the one qa/packs/v2r1-distribution-tape.pack
+# writes).  The model-unique tape is the stand-in `solstice init` leaves in the machine.
+
+release V2R1
+media   dist = "v2r1/v2r1dist.tap"
+media   mulic = in machine "storage/model-unique-lic.tap"
+machine --model B10 --own-code --station 0.0=3196-A1:24211
+clock   wall
+grace   10m
+
+on   "Change System Serial Number" fail "the system asks its serial number"
+on   "Display Missing Disk Units" fail "the load source is reported missing"
+on   "Error Installing the Operating System" fail "the install cannot read the tape"
+on   "Error occurred when trying to restore data" fail "the restore cannot read the tape's data"
+wait "in Progress"
+
+phase 1 "the install: the licensed internal code and the operating system onto the blank disks, to the Main Menu and a power-off"
+  boot   D M dist
+  budget 60m
+  stall  20m
+  fail   src "A6??6052"
+  fail   src "A6*0408"
+  fail   src "A6??6002"                        # a valid system on the disk: this disk is not blank
+  on "Display Messages" key enter
+  on "Work with Licensed Program PTFs" key f3
+  on "IPL Options" key enter                   # the defaults, the system's date
+  on "Set Major System Options" key enter
+  on "Edit Rebuild of Access Paths" key enter
+  on "Display Access Path Status" key f3
+  step src "A6??6001" 15m                      # the stand-alone utility asks for a function
+    sleep 3s
+    panel cpfunction 24                        # install the licensed internal code
+  step src "A6??6051" 15m                      # the model-unique tape
+    media load mulic
+  step src "C6??4307" 20m                      # installed; the card IPLs from the new disk, the system asks for its tape
+    sleep 2s; media load dist
+  step "IPL or Install the System" 10m
+    field 1 "2"; key enter                     # 2 = Install the operating system
+  step "Confirm Install of Operating System" 3m
+    key enter
+  step "Select a Language Group" 3m
+    key enter                                  # 2924, from the tape
+  step "Confirm Language Feature Selection" 3m
+    key enter
+  step "Add All Disk Units to the System" 5m
+    field 1 "1"; key enter                     # the second 6100: into the system ASP
+  step "Install the Operating System" and "Take defaults" 15m
+    key enter                                  # the defaults, the system's date and time
+  step "Sign On" 40m                           # the restore ends at the sign-on display
+    field 1 "QSECOFR"; key enter               # no password field at security level 10
+  step "AS/400 Main Menu" 15m
+    sleep 5s; fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  step src "D1008000" 10m                      # the system's power-down, not a check stop
+  end exit GUEST                               # the card turns the machine off

@@ -1,0 +1,66 @@
+# V2R1 on the CISC D02 from an installed load source, writing a distribution tape: an attended IPL
+# of type A, the first sign-on, then GO LICPGM option 40, "Create a distribution tape", onto a
+# blank cartridge in the 6341.  qa/packs/v2r1-install-d02.pack installs a blank D02 from the tape.
+#
+# The machine is an installed V2R1 system kept as `d02` under --from DIR: the disk
+# qa/packs/v2r1-install-d02.pack keeps (`--from RESULTS/.../kept` of a run made with `--keep`), or
+# a machine directory declared with `init --model D02`, its `[disk_unit.N]` the system's images.
+# The cartridge is a writable SIMH .tap under the media root, at the name the install pack reads;
+# an empty file is a blank cartridge (`: > MEDIA/v2r1/v2r1dist.tap`), and the option initializes
+# it.  Give the run a media root of its own: the pack writes the tape.
+#
+# The option ends the subsystems, saves the licensed internal code, QSYS, the user profiles, the
+# device configuration, QGPL and QUSRSYS and the licensed programs selected, and starts the
+# controlling subsystem.  Its displays are answered with their defaults; the blank cartridge's
+# inquiry is answered INZ; a system freshly installed has no licensed programs beyond the base to
+# select, and F12 passes the list.  QSYSOPR's break messages are answered after 3 s, as an
+# operator would: answered at once, the option's wait for the restricted state ends in "Error
+# occurred with the option.".
+
+release V2R1
+media   cartridge = "v2r1/v2r1dist.tap"
+clock   wall
+grace   60s                                    # unknown screens wait
+
+on   "Change System Serial Number" fail "the system asks its serial number: the service processor's store lost it"
+on   "Display Missing Disk Units" fail "a disk unit is reported missing from the disk configuration"
+wait "IPL Step in Progress"
+
+phase 1 "IPL A, sign on, GO LICPGM option 40 onto the blank cartridge"
+  from   d02
+  boot   A M cartridge
+  budget 60m
+  stall  15m
+  on     "cannot process loaded volume" and "Reply . . ." field 1 "INZ"; key enter   # the blank cartridge: initialize it
+  on     "Display Messages" sleep 3s; key enter   # QSYSOPR's break messages
+  on     "Save Library (SAVLIB)" key enter     # QGPL, then QUSRSYS
+  step "IPL or Install the System" 5m
+    field 1 "1"; key enter                     # 1 = Perform an IPL
+  step "Sign On" 10m
+    field 1 "QSECOFR"; key enter               # no password field at security level 10
+  step "AS/400 Main Menu" 10m
+    on "Work with Licensed Program PTFs" key f3
+    on "IPL Options" key enter
+    on "Edit Rebuild of Access Paths" key enter
+    on "Display Access Path Status" key f3
+    fill "Selection or command" "GO LICPGM"; key enter
+  step "Work with Licensed Programs" 3m
+    fill "Selection or command" "40"; key enter
+  step "Create a Distribution Tape" 1m
+    key enter
+  step "Specify Command Defaults" 1m
+    key enter                                  # the tape unit, as shown
+  step "End Subsystem (ENDSBS)" 1m
+    key enter                                  # *ALL, *IMMED
+  step "System ended to restricted condition." 10m
+    sleep 3s; key enter
+  step "Specify Installation Profile" 10m
+    key enter
+  step "Save System (SAVSYS)" 1m
+    key enter
+  step "Save Licensed Programs" 30m
+    key f12                                    # no products to select: the base is saved
+  step "Start Subsystem (STRSBS)" 10m
+    key enter                                  # the controlling subsystem
+  step "Work with Licensed Programs" and "Save or restore option completed successfully." 10m
+  end stop OPERATOR

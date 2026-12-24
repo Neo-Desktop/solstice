@@ -1,0 +1,30 @@
+name: msrv
+
+# The oldest Rust the crates declare (crates/Cargo.toml rust-version): every crate, tests
+# included, must still compile with it.  Its own workflow, so it can run where the tests of
+# ci.yml are switched off.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  msrv:
+    runs-on: e2b
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.71
+        id: toolchain
+      - uses: ./.github/actions/cargo-cache
+        with:
+          job: msrv
+          toolchain: ${{ steps.toolchain.outputs.cachekey }}
+      - name: the crates build with Rust 1.71
+        run: cd crates && cargo check --workspace --all-targets
+      - name: without TLS, solstice takes no crate from outside the repository
+        run: |
+          cd crates
+          cargo check -p solstice --no-default-features
+          outside=$(cargo tree -p solstice --no-default-features -e normal,build --prefix none | grep -v '^solstice' || true)
+          if [ -n "$outside" ]; then echo "crates from outside: $outside"; exit 1; fi

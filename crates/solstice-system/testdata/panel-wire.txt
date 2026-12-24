@@ -1,0 +1,47 @@
+ACT| fs cpu 32000000 opt 1048576 dasd 2097152 tape 1048576 hz 10
+ACT| M cpu counter instructions 3.2e+07 machine - PROCESSOR
+ACT| M idle lamp state - machine - IDLE
+ACT| M intr counter interrupts 4000 machine - INTERRUPTS
+ACT| M ext counter interrupts - machine - EXTERNAL
+ACT| M dec counter interrupts - machine - DECREMENTER
+ACT| M fault counter faults - machine - FAULTS
+ACT| M bus counter op-ends 64 bus - BUS
+ACT| M ipcf gauge connections - bus - IPCF
+ACT| M twxb counter bytes - console - TWINAX
+ACT| M twxp counter panels - console - PANELS
+ACT| M twxk counter records - console - KEYSTROKES
+ACT| M oper gauge waiting - console - OPERATOR
+ACT| M optb counter bytes 1.04858e+06 storage - OPTICAL
+ACT| M opto counter ops - storage optb OPTICAL OPS
+ACT| M dasdb counter bytes 2.09715e+06 storage - DASD
+ACT| M dasdo counter ops - storage dasdb DASD OPS
+ACT| M tapeb counter bytes 1.04858e+06 storage - TAPE
+ACT| M tapeo counter ops - storage tapeb TAPE OPS
+MACHINE| machine ansi-1 /srv/solstice/machines/building2/ansi-1
+MACHINE| state running 27920380 3.3
+MACHINE| console port 2381 clients 0 station 3477-FC
+MACHINE| dasd /srv/solstice/machines/building2/ansi-1/storage/dasd0.img locked unit 6607-050
+MACHINE| optical /srv/solstice/media/originals/V4R5/I_BASE_01.iso volume I_BASE_01
+MACHINE| tape none volume -
+PANEL| step 20662981   fn11 C6004100
+ACT| S 4.009 cpu:28302262 idle:176901969 intr:0 ext:76 dec:1877 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+MACHINE| state running 28343827 4.3
+ACT| S 4.109 cpu:28343827 idle:181995278 intr:0 ext:76 dec:1913 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 4.210 cpu:28388154 idle:187077037 intr:0 ext:76 dec:1949 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 4.310 cpu:28430808 idle:192179573 intr:0 ext:76 dec:1989 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 4.410 cpu:28473185 idle:197276943 intr:0 ext:76 dec:2025 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 4.511 cpu:28512600 idle:202425668 intr:0 ext:76 dec:2063 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 4.611 cpu:28554665 idle:207493017 intr:0 ext:76 dec:2097 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 4.711 cpu:28599139 idle:212577539 intr:0 ext:76 dec:2133 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 4.811 cpu:28639953 idle:217639634 intr:0 ext:76 dec:2170 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 4.912 cpu:28681426 idle:222782228 intr:0 ext:76 dec:2209 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 5.013 cpu:28727352 idle:227866294 intr:0 ext:76 dec:2245 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+MACHINE| state running 28767871 5.3
+ACT| S 5.114 cpu:28767871 idle:232971649 intr:0 ext:76 dec:2281 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 5.214 cpu:28813137 idle:238092838 intr:0 ext:76 dec:2317 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 5.315 cpu:28854468 idle:243230885 intr:0 ext:76 dec:2355 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 5.416 cpu:28892782 idle:248245249 intr:0 ext:76 dec:2389 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 5.516 cpu:28937337 idle:253429259 intr:0 ext:76 dec:2429 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 5.616 cpu:28981081 idle:258451616 intr:0 ext:76 dec:2467 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 5.716 cpu:29038370 idle:263505716 intr:0 ext:76 dec:2505 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0
+ACT| S 5.816 cpu:29082847 idle:268637874 intr:0 ext:76 dec:2544 fault:0 bus:38 ipcf:3 twxb:0 twxp:0 twxk:0 oper:0 optb:81920 opto:10 dasdb:12480 dasdo:3 tapeb:0 tapeo:0

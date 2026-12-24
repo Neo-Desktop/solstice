@@ -1,0 +1,89 @@
+# V3R2 on the CISC F02, from a blank disk to a normal IPL: the licensed internal code from the
+# master tape, the operating system from the same tape, a power-down from the
+# Main Menu, and an IPL of type A at keylock normal back to the sign-on display.
+#
+# `init --factory-from $master` writes the factory load-source disk, so the licensed internal code installs
+# from the master tape alone, with no model-unique tape.  Phase 1 boots the tape with a type D IPL in manual and answers
+# the stand-alone utility at the panel: function 24, Install Licensed Internal Code; the load
+# source then says it holds data (the factory disk's), and 24 again installs over it.  When the
+# install is done the system IPLs from the disk by itself, the tape still in the unit, and
+# phase 2 carries on in that run: the operating system's install, its sign-on, IPL Options and
+# Set Major System Options, the Main Menu, and PWRDWNSYS, which powers the machine off.  Phase 3
+# IPLs the kept disk at keylock normal.
+#
+# Main store is 8 MB, the F02's smallest; `--main-store N` in the machine line runs the same
+# pack at N MB, up to 2040.
+#
+# Media are named under the media root (--media DIR): the V3R2 master tape, one volume that
+# holds the licensed internal code, the operating system and the licensed programs, so the
+# install asks for no next volume (CPA2053), and the pack fails if it does.
+
+release V3R2
+media   master = "V3R2-2924/os400_v3r2master.tap"
+machine --model F02 --main-store 8 --factory-from $master --serial 10-1000001 --unique-id 0004AC17CFDE --station 0.0=3477-FC:23645
+clock   instructions 2026-10-17 8M
+grace   30s
+
+# Every phase: the serial and unique identifier init gave the system must not be asked.
+on   "Change System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on   "CPA2053" fail "the system asks for a next volume: the master tape holds the whole install"
+wait "in Progress"                             # the install's progress screens
+
+phase 1 "licensed internal code"
+  boot   D M master                            # type D, manual, the master tape in the unit
+  budget 3m
+  stall  1m
+  fail   src "A6??6051"                        # the model-unique tape asked for: the factory disk was not read
+  fail   src "A6??6004"                        # the disk taken for a blank one
+  fail   src "A6*0408"
+  step src "A6??6001" 30s                      # the stand-alone utility asks for a function
+    panel cpfunction 24                        # Install Licensed Internal Code
+  step src "A6??6002" 30s                      # the load source holds data
+    panel cpfunction 24                        # install over it
+  step src "C6??6299" 2m                       # the licensed internal code is installed; the system IPLs
+  end continue
+
+phase 2 "operating system, then a power-down"
+  boot   continue
+  budget 60m
+  stall  5m                                    # Storage Management Recovery shows nothing new for minutes
+  on "Display Messages" key enter              # the system operator's break messages during the install
+  on "CPI2093" key enter                       # All language objects restored into library
+  step "IPL or Install the System" 2m
+    field 1 "2"; key enter                     # Install the operating system
+  step "Confirm Install of Operating System" 1m
+    key enter
+  step "Select a Language Group" 1m
+    key enter                                  # 2924, as shown
+  step "Confirm Language Feature Selection" 1m
+    key enter
+  step "Take defaults" 10m                     # Install the Operating System: the defaults
+    key enter
+  step "Sign On" and not "Dedicated Service Tools" 50m
+    wait "CPI2090"                             # Restoring programs into library: progress
+    field 1 "QSECOFR"; field 2 "QSECOFR"; key enter
+  step "IPL Options" 5m                        # the date and time the system starts with
+    field 1 "10"; field 2 "18"; field 3 "26"
+    field 4 "12"; field 5 "00"; field 6 "00"
+    key enter
+  step "Set Major System Options" 5m
+    key enter                                  # the defaults
+  step "QSYSSBSD" and "Sign On" 15m            # the sign-on under the controlling subsystem
+    field 1 "QSECOFR"; key enter
+  step "Main Menu" 10m
+    fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  end exit GUEST                               # the system powers the machine off
+  keep os
+
+phase 3 "IPL A at keylock normal"
+  from   os
+  boot   A N
+  budget 30m
+  stall  5m
+  on "Display Messages" key enter
+  on "Select Products to Work with PTFs" key f3
+  step "Sign On" and not "Dedicated Service Tools" 20m
+    field 1 "QSECOFR"; key enter
+  step "Main Menu" 15m
+    sleep 1m
+  end stop OPERATOR

@@ -1,0 +1,9 @@
+[package]
+name = "solstice-cpu-x86"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The 16-bit x86 of a workstation controller board: an 80286 in real mode, decoder, disassembler and processor."
+
+[dependencies]

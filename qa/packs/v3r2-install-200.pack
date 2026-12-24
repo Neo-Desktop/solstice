@@ -1,0 +1,117 @@
+# V3R2 on the CISC 9404-200 (model 200), from a blank load-source disk to a normal IPL: the
+# licensed internal code from the master tape, the operating system from the same tape, a
+# power-down from the Main Menu, and an IPL of type A at keylock normal back to the Main Menu
+# with post-install verification of QMODEL, QSRLNBR, and storage hardware resources.
+#
+# The 9404-200 is declared with a blank 6606-030 load-source disk, 917B-001 MFIOP, 6378-001 tape
+# at bus position 07, processor feature 2030 (pseudomodel 00B), and 16 MB of main store
+# (`init --model 200`).  Phase 1 boots the tape with a type D IPL in manual and answers the
+# stand-alone utility at the panel once: function 24 (install the licensed internal code).  With
+# the 917B's SP 0x0AA4 system-package byte set to 0x70, Restore LIC recognizes feature 2030 as
+# requiring no model-unique LIC tape (A6??6051 fails the phase).  When the install is done the
+# system IPLs from the disk by itself, the master tape still in the unit for the operating
+# system, and phase 2 carries on in that run: as a password-era machine, the initial install of
+# a blank Model 200 takes Solstice's standard install-time system-password bypass (2, F9 —
+# matching v3r6-install-400-hardware.pack, v4r5-install-820-hardware.pack, and
+# v5r2-install-810-hardware.pack — and verifying 9404 / 200, feature 2030, and S/N 10-1000001 on
+# the bypass screen), installs OS/400, signs on, answers IPL Options and Set Major System
+# Options, reaches the Main Menu, and runs PWRDWNSYS.  Phase 3 IPLs the kept disk at keylock
+# normal (failing if system-serial or system-password verification prompts appear), signs on, and
+# verifies DSPSYSVAL QMODEL (200), DSPSYSVAL QSRLNBR (1000001 for initialized serial 10-1000001),
+# and WRKHDWRSC TYPE(*STG) (917B, 6606, and 6378 Operational).
+#
+# Media are named under the media root (--media DIR): the V3R2 master tape, one volume that
+# holds the licensed internal code, the operating system and the licensed programs, so the
+# install asks for no next volume (CPA2053), and the pack fails if it does.
+
+release V3R2
+media   master = "V3R2-2924/os400_v3r2master.tap"
+machine --model 200 --main-store 16 --serial 10-1000001 --unique-id 0004AC012345 --station 0.0=3477-FC:23649
+clock   instructions 2026-10-17 8M
+grace   30s
+
+# Every phase: the serial and unique identifier init gave the system must not be asked.
+on   "Change System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on   "Change the System Password" fail "the system password code-entry screen came up"
+on   "CPA2053" fail "the system asks for a next volume: the master tape holds the whole install"
+wait "in Progress"                             # the install's progress screens
+
+phase 1 "licensed internal code"
+  boot   D M master                            # type D, manual, the master tape in the unit
+  budget 3m
+  stall  1m
+  fail   src "A6??6051"                        # the model-unique tape asked for: a 200 (feature 2030) needs none
+  fail   src "A6*0408"
+  step src "A6??6001" 30s                      # the stand-alone utility asks for a function
+    panel cpfunction 24                        # function 24 (install the licensed internal code)
+  step src "C6??4307" 2m                       # the licensed internal code is installed; the system IPLs
+  end continue
+
+phase 2 "operating system, then a power-down"
+  boot   continue
+  budget 60m
+  stall  5m                                    # Storage Management Recovery shows nothing new for minutes
+  on "Display Messages" key enter              # the system operator's break messages during the install
+  on "CPI2093" key enter                       # All language objects restored into library
+  on "The tape unit is not ready" field 1 "1"; key enter   # the tape still loading: 1 = try again
+  step "IPL or Install the System" 2m
+    field 1 "2"; key enter                     # Install the operating system
+  step "Confirm Install of Operating System" 1m
+    key enter
+  step "Select a Language Group" 1m
+    key enter                                  # 2924, as shown
+  step "Confirm Language Feature Selection" 1m
+    key enter
+  step "Verification of System Password Failed" 5m
+    field 1 "2"; key enter                     # password-era model: take Solstice's standard install-time bypass (2, F9)
+  step "Bypass the System Password" 2m
+    expect screen "9404 /  200" and "2030" and "10-1000001"
+    key f9
+  step "Take defaults" 10m                     # Install the Operating System: the defaults
+    key enter
+  step "Sign On" and not "Dedicated Service Tools" 50m
+    wait "CPI2090"                             # Restoring programs into library: progress
+    field 1 "QSECOFR"; field 2 "QSECOFR"; key enter
+  step "IPL Options" 5m                        # the date and time the system starts with
+    field 1 "10"; field 2 "18"; field 3 "26"
+    field 4 "12"; field 5 "00"; field 6 "00"
+    key enter
+  step "Set Major System Options" 5m
+    key enter                                  # the defaults
+  step "QSYSSBSD" and "Sign On" 15m            # the sign-on under the controlling subsystem
+    on "End of Job" key enter                  # the install job's end, before that sign-on: it stands
+                                               # until the subsystem starts, longer than the grace on a slow host
+    field 1 "QSECOFR"; key enter
+  step "Main Menu" 10m
+    fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  end exit GUEST                               # the system powers the machine off
+  keep os
+
+phase 3 "IPL A at keylock normal"
+  from   os
+  boot   A N
+  budget 30m
+  stall  5m
+  on "Verification of System Password Failed" fail "system password verification failed on normal A-IPL"
+  on "Display Messages" key enter
+  on "Select Products to Work with PTFs" key f3
+  step "Sign On" and not "Dedicated Service Tools" 20m
+    field 1 "QSECOFR"; key enter
+  step "Main Menu" 15m
+    fill "Selection or command" "DSPSYSVAL SYSVAL(QMODEL)"; key enter
+  step "Display System Value" 5m
+    expect screen "QMODEL" and "Model number . . . . . :    200"
+    key enter
+  step "Main Menu" 5m
+    fill "Selection or command" "DSPSYSVAL SYSVAL(QSRLNBR)"; key enter
+  step "Display System Value" 5m
+    expect screen "QSRLNBR" and "Serial number  . . . . :    1000001"
+    key enter
+  step "Main Menu" 5m
+    fill "Selection or command" "WRKHDWRSC TYPE(*STG)"; key enter
+  step "Work with Storage Resources" 5m
+    expect screen "917B  Operational" and "6606  Operational" and "6378  Operational"
+    key f3
+  step "Main Menu" 5m
+    sleep 15s
+  end stop OPERATOR

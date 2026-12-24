@@ -1,0 +1,62 @@
+name: cargo cache
+description: >-
+  cargo's registry and the crates' target directory, kept between runs of one job.  A run
+  restores the newest cache of its job and toolchain, dates every tracked file before the
+  cache's build except the files whose content differs from what that build saw, so cargo
+  recompiles exactly the crates those files are in, and saves its own cache under its commit,
+  with the tracked files and their blob ids (the checked-out tree) written into the target directory for the next
+  run.  Every crate here is a workspace crate, and cargo judges a workspace crate fresh by its
+  files' dates, so without the dating a fresh checkout rebuilds everything.
+inputs:
+  job:
+    description: the job's name, which keys its cache (test, clippy, msrv, ipl)
+    required: true
+  toolchain:
+    description: the toolchain's cache key (dtolnay/rust-toolchain's cachekey output)
+    required: true
+  save:
+    description: >-
+      'false' restores the newest cache without saving one: a pull request then builds from
+      main's cache and leaves none of its own
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - if: inputs.save != 'false'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          crates/target
+        key: cargo-${{ inputs.job }}-${{ inputs.toolchain }}-${{ hashFiles('crates/Cargo.lock') }}-${{ github.sha }}
+        restore-keys: |
+          cargo-${{ inputs.job }}-${{ inputs.toolchain }}-${{ hashFiles('crates/Cargo.lock') }}-
+          cargo-${{ inputs.job }}-${{ inputs.toolchain }}-
+    - if: inputs.save == 'false'
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          crates/target
+        key: cargo-${{ inputs.job }}-${{ inputs.toolchain }}-${{ hashFiles('crates/Cargo.lock') }}-${{ github.sha }}
+        restore-keys: |
+          cargo-${{ inputs.job }}-${{ inputs.toolchain }}-${{ hashFiles('crates/Cargo.lock') }}-
+          cargo-${{ inputs.job }}-${{ inputs.toolchain }}-
+    - name: the files that differ from what the cache's build saw are the new ones
+      shell: bash
+      run: |
+        marker=crates/target/.built-from
+        now=$(mktemp)
+        git ls-tree -r HEAD | sort > "$now"
+        if [ -s "$marker" ]; then
+          git ls-files -z | xargs -0 touch -d 2001-01-01
+          comm -13 <(sort "$marker") "$now" | cut -f2 > "$now.changed"
+          while IFS= read -r path; do touch -- "$path"; done < "$now.changed"
+          echo "the cache's build saw $(wc -l < "$marker") tracked files; $(wc -l < "$now.changed") differ or are new and are built"
+        else
+          echo "no cache: everything is built"
+        fi
+        mkdir -p crates/target
+        mv "$now" "$marker"

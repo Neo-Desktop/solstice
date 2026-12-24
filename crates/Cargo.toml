@@ -1,0 +1,59 @@
+[workspace]
+resolver = "2"
+members = [
+    "solstice-processor",
+    "solstice-cpu-ppcas",
+    "solstice-cpu-impi",
+    "solstice-cpu-m68k",
+    "solstice-cpu-mcs51",
+    "solstice-lan-iop",
+    "solstice-meridian",
+    "solstice-mfiop-2507",
+    "solstice-cpu-x86",
+    "solstice-wsc",
+    "solstice-bus",
+    "solstice-devices",
+    "solstice-iop",
+    "solstice-sp",
+    "solstice-machine",
+    "solstice-machine-ppcas",
+    "solstice-formats",
+    "solstice-console",
+    "solstice-host",
+    "solstice-media",
+    "solstice-environment",
+    "solstice-observe",
+    "solstice-system",
+    "solstice",
+    "solstice-as400-panel",
+    "solstice-qa",
+    "solstice-machine-impi",
+]
+
+[workspace.package]
+version = "0.6.1"
+edition = "2021"
+# The oldest compiler the crates build with.
+rust-version = "1.71"
+license = "MIT"
+
+[profile.release]
+debug = 1
+# The whole program optimised as one: about 6% more instructions a second than thin, for about
+# twice the build time.
+lto = "fat"
+codegen-units = 4
+panic = "unwind"
+
+# The CI's tests: optimised as the release is, without whole-program optimisation or debug
+# information, so each test executable is a quick link, and incremental, so a build from the
+# CI's cache recompiles only the changed code. `cargo test --profile ci`.
+[profile.ci]
+inherits = "release"
+lto = false
+codegen-units = 16
+debug = 0
+incremental = true
+
+[profile.dev]
+opt-level = 1

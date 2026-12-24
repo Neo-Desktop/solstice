@@ -1,0 +1,27 @@
+name: clippy
+
+# Clippy over every crate and every target, with a warning counted as a failure: the tree is
+# kept free of them, so one a change brings is seen at once.  The stable toolchain: a new Rust
+# release can bring new lints, and the change that clears them is its own pull request.  Its own
+# workflow, so it can run where the tests and the builds of ci.yml are switched off.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  clippy:
+    runs-on: e2b
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        id: toolchain
+        with:
+          components: clippy
+      - uses: ./.github/actions/cargo-cache
+        with:
+          job: clippy
+          toolchain: ${{ steps.toolchain.outputs.cachekey }}
+      - name: clippy reports nothing
+        run: cd crates && cargo clippy --workspace --all-targets -- -D warnings

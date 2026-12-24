@@ -1,0 +1,16 @@
+[package]
+name = "solstice-environment"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The environment an operating-system image is run under: the answers at the image's own sites."
+
+[dependencies]
+solstice-formats = { path = "../solstice-formats" }
+solstice-media = { path = "../solstice-media" }
+solstice-machine = { path = "../solstice-machine" }
+solstice-machine-ppcas = { path = "../solstice-machine-ppcas" }
+solstice-sp = { path = "../solstice-sp" }
+solstice-machine-impi = { path = "../solstice-machine-impi" }
+solstice-cpu-impi = { path = "../solstice-cpu-impi" }

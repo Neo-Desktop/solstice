@@ -1,0 +1,26 @@
+[package]
+name = "solstice"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "A simulator of the AS/400 system unit: the command line."
+
+[[bin]]
+name = "solstice"
+path = "src/main.rs"
+
+[features]
+# TLS for Meridian in a machine's run, to a wss:// snusnu concentrator; `cargo build -p solstice
+# --no-default-features` builds with no crate from outside the workspace.
+default = ["tls"]
+tls = ["solstice-system/tls"]
+
+[dependencies]
+solstice-system = { path = "../solstice-system", default-features = false }
+
+[dev-dependencies]
+solstice-host = { path = "../solstice-host" }
+
+[build-dependencies]
+solstice-host = { path = "../solstice-host" }

@@ -1,0 +1,12 @@
+[package]
+name = "solstice-mfiop-2507"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The 2507 multifunction I/O processor card: its 68000, storage, ROM, devices and control panel, running the card's own code."
+
+[dependencies]
+solstice-cpu-m68k = { path = "../solstice-cpu-m68k" }
+solstice-cpu-mcs51 = { path = "../solstice-cpu-mcs51" }
+solstice-formats = { path = "../solstice-formats" }

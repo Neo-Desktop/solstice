@@ -1,0 +1,25 @@
+[package]
+name = "solstice-machine-impi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The CISC AS/400 machine: the IMPI system processor's model, and the bus bridge onto the service processor and the MFIOP."
+
+[dependencies]
+solstice-host = { path = "../solstice-host" }
+solstice-processor = { path = "../solstice-processor" }
+solstice-cpu-impi = { path = "../solstice-cpu-impi" }
+solstice-cpu-m68k = { path = "../solstice-cpu-m68k" }
+solstice-lan-iop = { path = "../solstice-lan-iop" }
+solstice-mfiop-2507 = { path = "../solstice-mfiop-2507" }
+solstice-bus = { path = "../solstice-bus" }
+solstice-iop = { path = "../solstice-iop" }
+solstice-devices = { path = "../solstice-devices" }
+solstice-wsc = { path = "../solstice-wsc" }
+solstice-sp = { path = "../solstice-sp" }
+solstice-machine = { path = "../solstice-machine" }
+solstice-formats = { path = "../solstice-formats" }
+solstice-media = { path = "../solstice-media" }
+
+[dev-dependencies]

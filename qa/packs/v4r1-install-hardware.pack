@@ -1,0 +1,66 @@
+# V4R1 (the Advanced/36 release) from a blank disk under the hardware environment, the way an
+# operator would do it at the panel.  Phase 1 selects a type D IPL in manual, powers on, installs
+# the licensed internal code from the install disc (LMF14862_01, LIC build v4r1m00228) with SSP
+# as the planned operating system, IPLs it from the disk, installs SSP from its disc (S2924_01:
+# the generation and reload, then SSP's own IPL from the disk), and signs on to the System/36
+# main help menu.  OS/400 (B2924_01) and the cumulative PTFs (C8097410_01) are not installed yet.
+#
+# Media are named under the media root (--media DIR|URL).
+
+release V4R1
+media   lic = "V4R1/LMF14862_01.iso"
+media   os1 = "V4R1/B2924_01.iso"
+media   ssp = "V4R1/S2924_01.iso"
+media   cum = "V4R1/C8097410_01.iso"
+machine --serial 10-12345 --unique-id 0004AC012345 --station 0.0=3179-2:9511 --station 1.0=3179-2:9512 --printer 3.0 --disk-unit 1=6607 --load-source 1 --ethernet ""
+chassis machine environment = "hardware"
+clock   wall
+grace   60s
+
+on "Change System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on "Confirm System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on "Confirm System Unique Identifier" fail "the system asks its unique identifier: the service processor's store lost what init wrote"
+wait "in Progress"
+
+phase 1 "licensed internal code"
+  boot   plugin lic                            # plugged in, the install disc in the drive, standing by
+  start  panel keylock M; panel ipl-type D; sleep 1s; panel power on
+  budget 40m
+  stall  10m
+  wait "Status"
+  step ipl 1 1m                                # the panel's power on
+  step src "C6004031" 20m                      # DST has been started
+  step "LANGUAGE FEATURE" 10m                  # the logo, with the language feature to confirm
+    key enter
+  step "Confirm Language Group" 3m
+    key enter
+  step "Install Licensed Internal Code" 3m
+    field 1 "1"; key enter                     # install the licensed internal code
+  step "Install Licensed Internal Code (LIC)" 3m
+    field 1 "2"; key enter                     # install and initialize the system
+  step "Confirmation" 3m
+    key f10
+  step "Select Planned Operating System" 10m   # asked during the install: the Advanced/36's choice
+    field 1 "2"; key enter                     # SSP
+  step ipl 2 5m                                # the system's own IPL after the install
+  step src "C6004300" 3m
+  step "Disk Configuration Attention Report" 10m
+    key f10                                    # accept the new configuration
+  step "IPL or Install the System" 3m
+    field 1 "2"; key enter                     # install the operating system: SSP, as planned
+  step "Select Operating System to Install" 3m
+    field 1 "1"; key enter                     # SSP
+  step "Confirm Install of SSP" 3m
+    key enter
+  step "Select Install Device" 3m
+    media load ssp; sleep 5s; field 1 "1"; key enter   # the SSP disc, in OPT01
+  step "SSP GENERATION AND RELOAD - SIGN ON" 10m
+    key enter                                  # the defaults: SYSSSP, load the system library
+  step shown "SSP generation complete, MSIPL from disk started" 10m
+  step ipl 3 5m                                # SSP's own IPL from the disk
+  step "IPL or Install the System" 5m          # manual mode stops here on every IPL
+    field 1 "1"; key enter                     # perform an IPL: SSP from the disk
+  step "IPL SIGN ON" 5m                        # SSP, IPLed from the disk
+    fill "User ID" "QSECOFR"; key enter        # no security yet after the generation
+  step "Main System/36 help menu" 10m          # SSP is up: the System/36 main help menu
+  end stop OPERATOR

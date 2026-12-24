@@ -1,0 +1,152 @@
+# V4R4 from blank disks, the way an operator would do it at the panel: the machine is plugged
+# in and stands by; phase 1 selects a type D IPL in manual, powers on, and installs the
+# licensed internal code from the install disc; phase 2 carries on in the same run through the
+# IPL the system asks for itself, installs OS/400 (the disc swap at the next-volume message),
+# signs on and powers the system down to standby; phase 3 selects a type A IPL in normal,
+# powers on, signs on, checks the guest's clock against the host's and the product activity
+# log for what the licensed internal code logged against the hardware since midnight (an
+# expectation: the run goes on), and powers down to standby again, where the run is stopped.
+# The machine is never restarted from outside between the phases.
+#
+# The pack runs on the wall clock: guest time 1:1 with the host's, the time of day the host's
+# at init.  The first IPL after the OS/400 install asks the date and time on IPL Options with
+# blank fields, as a real machine does: phase 2 expects it there and types the host's clock;
+# an IPL Options anywhere else is an IPL gone attended, and fails.  The screens that would mean
+# a regression -- the system asking its serial number or unique identifier, which init gave it;
+# a language group question on the continued install IPL; a break message at sign-on -- fail
+# the phase outright.  A few of the panel's SRCs along the way are steps: the IPL is tested, and
+# reported, at those points, and the OS/400 install's six stages are steps, with the system's
+# own IPL between stages 4 and 5, where the console is handed over.
+#
+# Media are named under the media root (--media DIR|URL): the install disc and the first
+# OS/400 disc of the release.  The screens are the release's own; a release that asks something
+# else fails the phase with the screen kept.
+
+release V4R4
+media   lic = "V4R4 DemoPkgs/I_BASE_01.iso.bz2"
+media   os1 = "V4R4 DemoPkgs/B2924_01.iso.bz2"
+machine --serial 10-12345 --unique-id 0004AC012345 --station 0.0=3179-2:9501 --station 1.0=3179-2:9502 --printer 3.0 --disk-unit 1=6718 --load-source 1 --ethernet "" --environment simulator
+clock   wall
+grace   60s
+
+let QSECOFR_PW = "QATEST1"       # the security officer's password phase 2 sets
+
+# Every phase: what must not come up.
+on "IPL Options" fail "IPL Options: the IPL went attended"
+on "Display Messages" fail "a break message at sign-on"
+on "Display Program Messages" fail "a program message at sign-on"
+on "Change System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on "Confirm System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on "Confirm System Unique Identifier" fail "the system asks its unique identifier: the service processor's store lost what init wrote"
+wait "in Progress"
+
+phase 1 "licensed internal code"
+  boot   plugin lic                            # plugged in, the install disc in the drive, standing by
+  start  panel keylock M; panel ipl-type D; sleep 1s; panel power on
+  budget 20m
+  stall  5m
+  wait "Status"
+  step ipl 1 1m                                # the panel's power on
+  step src "C6004100" 1m                       # searching for the load-source candidate (D-mode)
+  step src "C6004031" 3m                       # DST has been started
+  step "LANGUAGE FEATURE" 3m                   # the logo, with the language feature to confirm
+    key enter
+  step "Confirm Language Group" 3m
+    key enter
+  step "Install Licensed Internal Code" 3m
+    field 1 "1"; key enter                     # install the licensed internal code: no service tools sign-on
+  step "Install Licensed Internal Code (LIC)" 3m
+    field 1 "2"; key enter                     # install and initialize the system
+  step "Confirmation" 3m
+    key f10
+  step "Select Planned Operating System" 3m    # asked during the install, at 70 %
+    field 1 "1"; key enter
+  step ipl 2 3m                                # the system's own IPL after the install
+  step src "C6004300" 2m
+  step "Disk Configuration Attention Report" 10m
+  end continue
+
+phase 2 "operating system"
+  boot   continue                              # the run phase 1 left going
+  budget 45m
+  stall  10m
+  on "Select a Language Group" fail "the system asks the language group: the continued install IPL does not"
+  on "Confirm Language Feature Selection" fail "the system asks the language feature: the continued install IPL does not"
+  wait "Installation Status"
+  wait "Creating user profiles"
+  step "Disk Configuration Attention Report" 3m
+    key f10
+  step "IPL or Install the System" 3m
+    field 1 "2"; key enter                     # install the operating system
+  step "Confirm Install of OS/400" 3m
+    key enter
+  step src "C6004065" 3m                       # start operating system is executing
+  step "CPA2055" 5m                            # the next volume is needed
+    media load os1; key enter
+  step "Install the Operating System" 5m
+    key enter                                  # the defaults: the date and time are the system's
+  step shown ">> 1 Creating needed profiles and libraries" 3m   # a status screen: shown, its read not sent (no change direction)
+  step shown ">> 2 Restoring programs to library QSYS" 5m
+  step shown ">> 3 Restoring language objects to library QSYS" 5m
+  step shown ">> 4 Updating program table" 5m
+  step src "C9002810" 5m                       # the install's own IPL: the console is handed over,
+  step shown ">> 5 Installing database files" 5m   # and the status screen takes no input from here
+  step shown ">> 6 Completing OS/400 installation" 5m
+  step "Sign On" and not "Dedicated Service Tools" 5m
+    field 1 "QSECOFR"; key enter
+  step "IPL Options" and ".      /    /      MM" 3m   # blank, as a real machine asks after an install: the host's clock
+    at 5 47 $NOW_MONTH; at 5 52 $NOW_DAY; at 5 57 $NOW_YEAR; at 6 47 $NOW_HOUR; at 6 52 $NOW_MINUTE; at 6 57 $NOW_SECOND; key enter
+  step "Set Major System Options" 3m
+    key enter
+  step src "C9002F00" 5m                       # OS/400 IPL complete
+  step "Sign-on Information" 3m
+    key enter
+  step "Change Password" 3m
+    field 1 "QSECOFR"; field 2 $QSECOFR_PW; field 3 $QSECOFR_PW; key enter
+  step "AS/400 Main Menu" 3m
+    fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  step src "D9002740" 3m                       # the power-down begins
+  end standby
+  keep os
+
+phase 3 "a normal IPL"
+  boot   continue                              # the machine standing by after phase 2
+  start  panel keylock N; panel ipl-type A; sleep 1s; panel power on
+  budget 15m
+  stall  5m
+  fail   src "A6005090"                        # the disk-configuration checker's "start-up failed in unattended IPL"
+  step ipl 3 1m                                # the panel's power on
+  step src "C6004300" 2m                       # the licensed internal code's IPL is under way
+  step src "C6004065" 3m                       # start operating system is executing
+  step src "C9002810" 2m                       # OS/400 reclaims the machine
+  step src "C9002F00" 5m                       # OS/400 IPL complete
+  step "Sign On" and not "Dedicated Service Tools" 3m
+    field 1 "QSECOFR"; field 2 $QSECOFR_PW; key enter
+  step "AS/400 Main Menu" 2m
+    fill "Selection or command" "WRKACTJOB"; key enter
+  step "Work with Active Jobs" 2m                  # the guest's clock against the host's,
+    expect time within 10s; sleep 30s; key f5      # and again after a refresh half a minute on
+  step "Work with Active Jobs" 2m
+    expect time within 10s; key f3
+  step "AS/400 Main Menu" 2m
+    fill "Selection or command" "STRSST"; key enter
+  step "System Service Tools (SST)" 2m
+    field 1 "1"; key enter                     # start a service tool
+  step "Start a Service Tool" 1m
+    field 1 "1"; key enter                     # product activity log
+  step "Product Activity Log" 1m
+    field 1 "1"; key enter                     # analyze log
+  step "Select Subsystem Data" 1m               # all logs, from midnight today: this run's
+    field 1 "1"; field 2 $NOW_DATE; field 3 "00:00:00"; key enter
+  step "Select Analysis Report Options" 1m
+    key enter                                  # display analysis, the defaults
+  step "Log Analysis Report" 2m                 # the first page: what the licensed internal code
+    expect screen not "B600FDC0"; key f3       # logged against the hardware during the run
+  step "AS/400 Main Menu" 2m                    # F3 back out of SST, and through its exit note
+    on "Product Activity Log" key f3
+    on "Start a Service Tool" key f3
+    on "System Service Tools (SST)" key f3
+    on "Exit System Service Tools" key enter
+    fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  step src "D9002740" 3m                       # the power-down begins
+  end standby

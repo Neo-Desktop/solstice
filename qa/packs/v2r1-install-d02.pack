@@ -1,0 +1,83 @@
+# V2R1 on the CISC D02, onto a blank disk from a V2R1 distribution tape: the licensed internal code
+# installed from the tape, then the operating system restored from it to the Main Menu and the
+# installed licensed programs.
+#
+# The tape is a V2R1 distribution tape (GO LICPGM option 40) or a SAVSYS cartridge, as a SIMH
+# .tap.  A D02 is declared with a blank 6103-030 load source and the 6341-001 tape unit `init
+# --model D02` gives it.  The stand-alone utility asks a D02 for no model-unique LIC tape.  Phase 1
+# boots the tape with a type D IPL in manual and selects function 24 (install the licensed
+# internal code): the step keys on the utility's A6xx6001 (it asks for a function) and waits 3 s
+# for the utility to enable its functions.  The install ends in the system's own IPL request (a
+# directed IPL, its parameters staged in the service processor); the run follows that IPL to
+# "IPL or Install the System" and stops there, and phase 2 IPLs the kept disk afresh with the
+# tape still in the unit: Install the operating system, language 2924, take the defaults, the
+# restore, the first sign-on (V2R1's sign-on display has no password field at security level
+# 10), the IPL's displays, GO LICPGM option 10, and a power-down.  The installed disk is kept as
+# `d02`: qa/packs/v2r1-distribution-tape.pack starts from it (`--from RESULTS/.../kept`, a run
+# made with `--keep`).
+#
+# Media are named under the media root (--media DIR): the tape.
+
+release V2R1
+media   lic = "v2r1/v2r1dist.tap"
+machine --model D02 --main-store 16 --serial 10-1000001 --unique-id 0004AC012345 --disk-unit 1=6103-030 --station 0.0=3477-FC:23651
+clock   wall
+grace   90m                                    # unknown screens wait
+
+on   "Change System Serial Number" fail "the system asks its serial number: the service processor's store lost what init wrote"
+on   "Display Missing Disk Units" fail "the load source is reported missing from the disk configuration"
+on   "Error occurred when trying to restore data" fail "the restore cannot read the tape's data"
+wait "in Progress"
+
+phase 1 "licensed internal code: function 24 from the tape onto the blank disk"
+  boot   D M lic
+  budget 6m
+  stall  3m
+  fail   src "A6??6051"                        # a model-unique tape asked for: a D02 is asked for none
+  fail   src "A6*0408"
+  step src "A6??6001" 60s                      # the stand-alone utility asks for a function
+    sleep 3s                                   # the utility enables its panel functions
+    panel cpfunction 24                        # install the licensed internal code
+  step ipl 2 5m                                # installed: the system's own IPL (type A)
+  step "IPL or Install the System" 5m          # that IPL comes up from the new disk in the same run
+    stop
+  end stop OPERATOR
+  keep installed
+
+phase 2 "operating system: restored from the tape to the Main Menu, then a power-down"
+  from   installed
+  boot   A M lic
+  budget 120m
+  stall  15m
+  wait   "CPI2090"                             # restoring programs into library QSYS
+  step "IPL or Install the System" 5m
+    field 1 "2"; key enter                     # 2 = Install the operating system
+  step "Confirm Install of Operating System" 1m
+    key enter
+  step "Select a Language Group" 1m
+    key enter                                  # 2924, from the tape
+  step "Confirm Language Feature Selection" 1m
+    key enter
+  step "Take defaults" 10m                     # Install the Operating System, after the IPL steps
+    key enter
+  step "Sign On" 60m                           # the restore ends at the sign-on display
+    on "Display Messages" key enter
+    field 1 "QSECOFR"; key enter               # no password field at security level 10
+  step "AS/400 Main Menu" 10m
+    on "IPL Options" key enter
+    on "Set Major System Options" key enter
+    on "Edit Rebuild of Access Paths" key enter
+    on "Display Messages" key enter
+    on "Display Access Path Status" key f3
+    on "Work with Licensed Program PTFs" key f3
+    on "End of Job" key enter
+    on "Sign On" field 1 "QSECOFR"; key enter
+    fill "Selection or command" "GO LICPGM"; key enter
+  step "Work with Licensed Programs" 3m
+    fill "Selection or command" "10"; key enter
+  step "Display Installed Licensed Programs" and "Operating System/400" 3m
+    key f3
+  step "Work with Licensed Programs" 1m
+    fill "Selection or command" "PWRDWNSYS OPTION(*IMMED) RESTART(*NO)"; key enter
+  end exit GUEST                               # the system powers the machine off
+  keep d02

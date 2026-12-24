@@ -1,0 +1,306 @@
+# The System/38 with CPF on the basic work station controller: the WSC, whose microcode is in ROS,
+# the one controller that takes the 960-character displays -- the 5251 model 1 and the 5252 Dual
+# Display Station (GC21-7775-7 1-4 and appendix C).  As s38-cpf.pack to the everyday IPL, but
+# phase 3's MCR Update also makes the first controller (OU 30/31) a WSC: its device type WSC
+# and IOC RAM Installed N, the field the VMC's vary-on reads to start the controller from its
+# ROS instead of loading the WSCE's microcode.  Phase 9 runs CPF's automatic configuration, which
+# names the control unit by the MCR's type (QWSC1, TYPE(WSC)), and powers down; phase 10
+# describes a 5252 (its primary and its secondary, two unit addresses on one port), a 5251-1 and
+# a 5251-11 on QWSC1, varies the controller and the four on -- the ROS start-up, the Load Poll
+# List -- and starts a subsystem with work station entries for them, which binds each and writes
+# its sign-on (a 12-line one to the three 960-character displays).
+#
+# The machine declares them as the system will bind them: `--work-station-controller 30=WSC`,
+# the 5252's halves at 30-04 and 30-05, the 5251-1 at 30-02; 30-03 stays init's 3179-2, which
+# binds as every 1920-character display does, as the 5251-11 CPF describes there.  A bind whose
+# device type the declaration does not agree with is said in the session log (S38 WSC|).
+
+release S38-CPF-WSC
+media   slv1a = "M1/01-SLV1A.imd"
+media   slv1b = "M1/02-SLV1B.imd"
+media   slv1c = "M1/03-SLV1C.imd"
+media   slv1d = "M1/04-SLV1D.imd"
+media   slv1e = "M1/05-SLV1E.imd"
+media   slv1f = "M1/06-SLV1F.imd"
+media   slv1g = "M1/07-SLV1G.imd"
+media   slv1h = "M1/08-SLV1H.imd"
+media   slv1j = "M1/09-SLV1J.imd"
+media   slv1r = "M1/10-SLV1R.imd"
+media   slv2a = "M2/01-SLV2A.imd"
+media   slv2b = "M2/02-SLV2B.imd"
+media   slv2c = "M2/03-SLV2C.imd"
+media   slv2d = "M2/04-SLV2D.imd"
+media   slv2e = "M2/05-SLV2E.imd"
+media   slv2f = "M2/06-SLV2F.imd"
+media   slv2g = "M2/07-SLV2G.imd"
+media   slv2h = "M2/08-SLV2H.imd"
+media   slv2j = "M2/09-SLV2J.imd"
+media   slv2k = "M2/10-SLV2K.imd"
+media   tape  = "5714-SS1_R8M0_Control_Pgm_Facility_3-26-87.tap"
+media   aipl  = built from tape
+machine --model S38 --main-store 8 --station 0.0=3179-2:23861 --work-station-controller 30=WSC --station 30-02=5251-1:23864 --station 30-04=5252-1:23866 --station 30-05=5252-1:23867
+drives  2
+clock   wall
+grace   30s
+
+phase 1 "the alternate IMPL: SM1's CE menus"
+  boot   20M                                   # Alt IMPL from SLV1A, the maintenance mode switch on
+  diskette all out
+  diskette M1.1 slv1a                          # magazine 1's slots
+  diskette M1.2 slv1b
+  diskette M1.3 slv1c
+  diskette M1.4 slv1d
+  diskette M1.5 slv1e
+  diskette M1.6 slv1f
+  diskette M1.7 slv1g
+  diskette M1.8 slv1h
+  diskette M1.9 slv1j
+  diskette M1.10 slv1r
+  diskette M2.1 slv2a                          # magazine 2's slots
+  diskette M2.2 slv2b
+  diskette M2.3 slv2c
+  diskette M2.4 slv2d
+  diskette M2.5 slv2e
+  diskette M2.6 slv2f
+  diskette M2.7 slv2g
+  diskette M2.8 slv2h
+  diskette M2.9 slv2j
+  diskette M2.10 slv2k
+  budget 3m
+  step "1. Cancel SM1" 1m                      # SM1's PRIMARY MENU, in service mode
+  end stop OPERATOR
+  keep blank                                   # the Service Library in, both drives new
+
+
+phase 2 "Auxiliary Storage Initialization: 62PC-1"
+  boot   20M
+  budget 5m
+  step "1. Cancel SM1" 1m
+    field 1 "2"; key enter                     # 2 = Start a service function
+  step "START A SERVICE FUNCTION MENU" 30s
+    field 1 "8"; key enter                     # 8 = Auxiliary Storage Initialization
+  step "AUXILIARY STORAGE INITIALIZATION" and not "MENU" 1m    # the destroy-all-data warning
+    key enter
+  step "CAN NOT BE READ" 30s                   # a new drive: its start-up cannot read it
+    key enter
+  step "INITIALIZATION PRIMARY MENU" 30s
+    field 1 "7"; key enter                     # 7 = 62PC-1 Options
+  step "62PC-1 OPTIONS" 30s
+    field 1 "1"; key enter                     # 1 = initialize 62PC-1
+  step "INITIALIZE 62PC-1 AND RESET DASD CONFIGURATION" 30s
+    key enter
+  step "AUXILIARY STORAGE INITIALIZATION COMPLETE" 3m
+  end stop OPERATOR
+
+
+phase 3 "MCR Update: the second 62PC"
+  boot   20M
+  budget 5m
+  step "1. Cancel SM1" 1m
+    field 1 "2"; key enter
+  step "START A SERVICE FUNCTION MENU" 30s
+    field 1 "3"; key enter                     # 3 = MCR Update
+  step "2. Update MCR on SLV1B" 30s            # MCR Update's primary menu
+    field 1 "2"; key enter                     # 2 = Update MCR on SLV1B
+  step "TEMPORARY COPY MENU" 30s
+    field 1 "1"; key enter                     # 1 = the MCR from SLV1B in magazine 1
+  step "MCR UPDATE MENU" 30s
+    field 1 "11"; key enter                     # 11 = 62PC
+  step "62PC MENU" 30s
+    field 1 "2"; key enter                     # 2 = 62PC 2, OU 51
+  step "NEW ENTRY" 30s
+    key enter                     # the entry's defaults
+  step "OU ADDED TO MCR" 30s
+    key f2
+  step "62PC MENU" 30s
+    key f2
+  step "MCR UPDATE MENU" 30s
+    field 1 "7"; key enter                      # 7 = WSC
+  step "WORK STATION CONTROLLER MENU" 30s
+    field 1 "1"; key enter                      # WSC1, OU 30/31
+  step "UPDATE AND PRESS ENTER" 30s
+    at 9 30 "WSC "; at 9 36 "WSC "; at 15 63 "N"; key enter   # a ROS WSC: no IOC RAM
+  step "UNIT SPECIFIC" and "IOC RAM Installed    N" 30s
+    key f2
+  step "WORK STATION CONTROLLER MENU" 30s
+    key f2
+  step "MCR UPDATE MENU" 30s
+    key f2
+  step "COPY the updated MCR" 30s
+    field 1 "1"; key enter                     # 1 = copy the updated MCR to SLV1B
+  step "REPLACE TO SLV1B WAS SUCCESSFUL" 1m
+  end stop OPERATOR
+
+
+phase 4 "Auxiliary Storage Initialization: add 62PC-2"
+  boot   20M
+  budget 10m
+  step "1. Cancel SM1" 1m
+    field 1 "2"; key enter
+  step "START A SERVICE FUNCTION MENU" 30s
+    field 1 "8"; key enter
+  step "AUXILIARY STORAGE INITIALIZATION" and not "MENU" 1m    # the destroy-all-data warning
+    key enter
+  step "INITIALIZATION PRIMARY MENU" 30s
+    field 1 "2"; key enter                     # 2 = Add New DASD
+  step "ADD NEW DASD" 30s
+    field 1 "3"; key enter                     # 3 = Add Selected DASD to the System ASP
+  step "ADD SELECTED DASD" 30s
+    field 1 "51"; key enter                     # OU 51, the second 62PC
+  step "*A 51" 30s
+    key f2                           # CF2 ends the selection
+  step "1. Add All New DASD" 30s
+    key f2
+  step "INITIALIZATION PRIMARY MENU" 30s
+    field 1 "6"; key enter                     # 6 = perform the pending initialization
+  step "Press ENTER to initialize DASD" 30s
+    key enter
+  step "AUXILIARY STORAGE INITIALIZATION COMPLETE" 6m
+  end stop OPERATOR
+
+
+phase 5 "Link Load"
+  boot   20M
+  budget 15m
+  step "1. Cancel SM1" 1m
+    field 1 "2"; key enter
+  step "START A SERVICE FUNCTION MENU" 30s
+    field 1 "4"; key enter                     # 4 = Link Load
+  step "PRIMARY MENU" and "LINK/LOAD" 30s      # the link loader's menu comes by itself
+    wait "CONTROL RELEASE DISPLAY"             # SM1's hand-over to the link loader, a moment before
+    field 1 "3"; key enter                     # 3 = Load All Microcode from SLV
+  step "CAUTION" 30s                           # all existing microcode to be deleted
+    key enter
+  step "1. Complete Link/Load Processing" 8m   # the seven loads from the diskettes
+    field 1 "1"; key enter                     # 1 = Complete Link/Load Processing: nucleus build, address link
+  step "RETURN CODE OF 0000" 5m
+  end stop OPERATOR
+  keep linkloaded
+
+
+phase 6 "the VMC's IPL from the disk"
+  from   linkloaded
+  boot   50                                    # the IMPL from the load-source 62PC, a normal IPL
+  budget 3m
+  end exit GUEST "GUEST TERMINATED"            # no CPF yet: the VMC ends in its own check stop
+
+
+phase 7 "the CPF install"
+  from   linkloaded                            # the link-loaded drives, an empty QSYS
+  boot   52 tape                               # the IMPL, then the alternate IPL from the diskette
+  diskette all out
+  diskette M1.1 aipl                           # the installation diskette, alone in the magazine
+  budget 15m
+  stall  5m
+  on "MESSAGE QUEUE - QSYSOPR" key enter                     # the system operator's break messages
+  on "CPA2102" key enter                     # QSYS's object information lost: recovered later
+  step "CPA2202" 5m                            # security information for all user profiles defaulted
+    key enter
+  step "INSTALL TYPE PROMPT" 3m
+    field 1 $NOW_YEAR; field 2 $NOW_MONTH; field 3 $NOW_DAY
+    field 4 $NOW_HOUR; field 5 $NOW_MINUTE; field 6 $NOW_SECOND
+    field 7 "*YES"; field 8 "*NORMAL"; field 9 "*YES"; field 10 "*YES"; field 11 "*YES"
+    key enter
+  step "INSTALL PROMPT" and not "TYPE" 5m      # Restore I/O configuration from medium: *NO
+    wait "INSTALL TYPE PROMPT"                 # redisplayed while the installer loads QSYS
+    key enter
+  step "Enter password to sign on" 5m
+    field 1 "SECOFR"; key enter                     # the installer's default password
+  step "START CONTROL PROGRAM FACILITY PROMPT" 3m
+    key enter                     # the defaults
+  step "COMMAND ENTRY DISPLAY" 3m
+  end stop OPERATOR
+  keep cpf
+
+
+phase 8 "the everyday IPL"
+  from   cpf
+  boot   50 tape
+  budget 5m
+  on "MESSAGE QUEUE - QSYSOPR" key enter
+  step "Enter password to sign on" 2m
+    field 1 "SECOFR"; key enter
+  step "START CONTROL PROGRAM FACILITY PROMPT" 2m
+    key enter
+  step "COMMAND ENTRY DISPLAY" 2m
+  end stop OPERATOR
+
+
+  keep everyday
+
+phase 9 "the WSC: CPF's automatic configuration names it from the MCR"
+  from   everyday
+  boot   50 tape
+  budget 8m
+  on "MESSAGE QUEUE - QSYSOPR" key enter
+  on "CONTROL UNIT DESCRIPTION" key enter     # DSPCUD's further pages
+  step "Enter password to sign on" 2m
+    field 1 "SECOFR"; key enter
+  step "START CONTROL PROGRAM FACILITY PROMPT" 2m
+    key enter
+  step "Start CPF complete" 2m                 # its break message, before a command is keyed:
+    key enter                                  # it takes the screen and the command keyed is lost
+  step "COMMAND ENTRY DISPLAY" 2m
+    field 1 "CALL QDCAUTOC"; key enter        # QWSC1 at CTLADR(0030), QWSCE5 at 0032
+  step "Autoconfig complete" 3m
+    field 1 "DSPCUD CUD(QWSC1)"; key enter
+  step "CONTROL UNIT DESCRIPTION" and "QWSC1" 1m
+    expect screen "Control unit type:             TYPE       WSC "
+    key enter
+  step "COMMAND ENTRY DISPLAY" 1m
+    field 1 "PWRDWNSYS OPTION(*IMMED)"; key enter
+  step "TERMINATION DISPLAY" 3m
+    key enter
+  end exit GUEST                               # the system powers the machine off
+  keep auto
+
+phase 10 "the WSC's displays: a 5252, a 5251-1 and a 5251-11, the vary-on, their sign-ons"
+  from   auto
+  boot   50 tape
+  budget 10m
+  on "MESSAGE QUEUE - QSYSOPR" key enter
+  step "Enter password to sign on" 2m
+    field 1 "SECOFR"; key enter
+  step "START CONTROL PROGRAM FACILITY PROMPT" 2m
+    key enter
+  step "Start CPF complete" 2m                 # its break message, before a command is keyed:
+    key enter                                  # it takes the screen and the command keyed is lost
+  step "COMMAND ENTRY DISPLAY" 2m              # the 5252: primary at switch 00, secondary 01
+    field 1 "CRTDEVD W52P 000000 5252 1 CTLU(QWSC1) WSCADR(040400)"; key enter
+  step "Description for device W52P created" 1m
+    field 1 "CRTDEVD W52S 000000 5252 1 CTLU(QWSC1) WSCADR(050401)"; key enter
+  step "Description for device W52S created" 1m
+    field 1 "CRTDEVD W511 000000 5251 1 CTLU(QWSC1) WSCADR(020200)"; key enter
+  step "Description for device W511 created" 1m
+    field 1 "CRTDEVD W5111 000000 5251 11 CTLU(QWSC1) WSCADR(030300)"; key enter
+  step "Description for device W5111 created" 1m
+    field 1 "CRTDEVD X52 000000 5252 1 CTLU(QWSCE5) WSCADR(000800)"; key enter
+  step "Device description X52 not created. Reason code is 1304" 1m   # not on a WSCE
+    field 1 "CRTDEVD X20 000000 5251 11 CTLU(QWSC1) WSCADR(200500)"; key enter
+  step "Device description X20 not created. Reason code is 1308" 1m   # a WSC's units are 00-19
+    field 1 "VRYCTLU CTLU(QWSC1) STATUS(*ON)"; key enter
+  step "VRYCTLU command completed for control unit QWSC1" 1m
+    field 1 "VRYDEV DEV(W52P) STATUS(*ON)"; key enter
+  step "VRYDEV command completed for device W52P" 1m
+    field 1 "VRYDEV DEV(W52S) STATUS(*ON)"; key enter
+  step "VRYDEV command completed for device W52S" 1m
+    field 1 "VRYDEV DEV(W511) STATUS(*ON)"; key enter
+  step "VRYDEV command completed for device W511" 1m
+    field 1 "VRYDEV DEV(W5111) STATUS(*ON)"; key enter
+  step "VRYDEV command completed for device W5111" 1m
+    field 1 "CRTSBSD SBSD(QINTER.QGPL) POOLS((1 *BASE))"; key enter   # this CPF has no QINTER
+  step "Subsystem description QINTER created in library QGPL" 1m
+    field 1 "CRTCLS CLS(QINTER.QGPL)"; key enter
+  step "Class QINTER created in library QGPL" 1m
+    field 1 "CRTJOBD JOBD(QINTER.QGPL)"; key enter
+  step "COMMAND ENTRY DISPLAY" and ":: CRTJOBD JOBD(QINTER.QGPL)" 1m
+    field 1 "ADDWSE SBSD(QINTER.QGPL) WRKSTNTYPE(5252)"; key enter
+  step "COMMAND ENTRY DISPLAY" and ":: ADDWSE SBSD(QINTER.QGPL) WRKSTNTYPE(5252)" 1m
+    field 1 "ADDWSE SBSD(QINTER.QGPL) WRKSTNTYPE(5251)"; key enter
+  step "COMMAND ENTRY DISPLAY" and ":: ADDWSE SBSD(QINTER.QGPL) WRKSTNTYPE(5251)" 1m
+    field 1 "ADDRTGE QINTER.QGPL 9999 CMPVAL(*ANY) PGM(QCL.QSYS)"; key enter
+  step "COMMAND ENTRY DISPLAY" and ":: ADDRTGE QINTER.QGPL 9999" 1m
+    field 1 "STRSBS SBSD(QINTER.QGPL)"; key enter   # it binds its stations and writes their sign-ons
+  step "Start of subsystem QINTER.QGPL in progress" 1m
+  sleep 15s
+  end stop OPERATOR

@@ -1,0 +1,12 @@
+[package]
+name = "solstice-console"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The System/38 console as a client sees it: the 16 x 64 screen's core, the native protocol's records, the telnet connection, and a session that drives one from the other. A frontend (a terminal, a window) draws it and keys it."
+
+[dependencies]
+solstice-formats = { path = "../solstice-formats" }
+solstice-host = { path = "../solstice-host" }
+solstice-machine-impi = { path = "../solstice-machine-impi" }

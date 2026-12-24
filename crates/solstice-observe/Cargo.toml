@@ -1,0 +1,13 @@
+[package]
+name = "solstice-observe"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The observer API: what an instrument arms, what it is told, and the machine read-only."
+
+[dependencies]
+solstice-processor = { path = "../solstice-processor" }
+solstice-machine = { path = "../solstice-machine" }
+solstice-machine-ppcas = { path = "../solstice-machine-ppcas" }
+solstice-media = { path = "../solstice-media" }
