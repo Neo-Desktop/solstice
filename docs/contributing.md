@@ -142,12 +142,10 @@ supplies it (the service processor, the IOPs, the chassis).  A change that needs
 The landmark is a run of the machine from the install disc to the AS/400 logo panel, and of an
 installed system to the sign-on panel, compared with a reference run event for event: every SRC,
 every console panel and the stop, at the same instruction count.  It needs install media, which
-the repository does not carry: the CI's `ipl` workflow takes each release's disc from a directory
-of install media at the URL in the repository secret `OS400_MEDIA_URL`, a subdirectory per
-release (the workflow names the disc's path under it), and runs the first half, the disc to the
-logo panel, on main, on a pull request that carries the label `ipl`, and by hand with
-`gh workflow run ipl --ref <branch>` (a fork's pull request has no secrets, and the job passes
-without a run); the comparison event for event is yours to make.  With the clock on
+the repository does not carry, so the run and the comparison are yours to make, on your own
+machine.  The CI's `ipl` workflow runs the System/38's counterpart of the first half, whose media
+are public ([testing.md](testing.md#the-system38s-media)): on main, on a pull request that carries
+the label `ipl`, and by hand with `gh workflow run ipl --ref <branch>`.  With the clock on
 instructions, the
 time of day pinned and the identity given (`init` otherwise picks the serial number and unique ID
 at random, and the licensed internal code's path through them depends on their value, so two

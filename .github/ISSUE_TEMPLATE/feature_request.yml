@@ -1,0 +1,17 @@
+name: Feature request
+description: A device, a model, a release or a tool Solstice does not have
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What is missing, and what you would use it for
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: >-
+        Public documentation of the hardware, by title, form number and page. Please cite it; do
+        not paste its text.

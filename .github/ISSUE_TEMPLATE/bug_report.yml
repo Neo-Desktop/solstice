@@ -1,0 +1,48 @@
+name: Bug report
+description: The machine, a device or a tool does something it should not
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Please do not attach IBM software, install media or disk images, and
+        look through logs for passwords, serial numbers and media URLs before you paste them.
+  - type: input
+    id: version
+    attributes:
+      label: Solstice version
+      description: What `solstice --version` prints, or the commit you built.
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Host
+      description: The operating system and processor, for example Ubuntu 24.04 on x86-64.
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Machine and system release
+      description: The emulated model and what it runs, for example a 9404 B10 with V1R1.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what you expected
+      description: Give reference codes (SRCs) and message identifiers as they were shown.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands, and the parts of `chassis.toml` that matter.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The end of the session's `operator.log`, and the STOP line if the run stopped.
+      render: text

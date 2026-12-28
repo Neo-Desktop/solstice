@@ -1,6 +1,8 @@
 # Changelog
 
 The notable changes in each release of Solstice. Each entry names the pull requests it comes from.
+The numbers in v0.6.1 and earlier are from the repository Solstice was developed in before this one,
+and are not this repository's.
 
 ## Unreleased
 

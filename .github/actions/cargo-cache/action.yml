@@ -9,7 +9,7 @@ description: >-
   files' dates, so without the dating a fresh checkout rebuilds everything.
 inputs:
   job:
-    description: the job's name, which keys its cache (test, clippy, msrv, ipl)
+    description: the job's name, which keys its cache (test, clippy, msrv, s38)
     required: true
   toolchain:
     description: the toolchain's cache key (dtolnay/rust-toolchain's cachekey output)

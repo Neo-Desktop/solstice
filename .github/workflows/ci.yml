@@ -18,6 +18,9 @@ on:
       - '.github/workflows/ci.yml'
       - '.github/actions/cargo-cache/**'
 
+permissions:
+  contents: read
+
 # A new push to a pull request cancels the run of the one before it; main's runs all finish.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -30,11 +33,9 @@ concurrency:
 
 jobs:
   test:
-    # A throwaway E2B sandbox per job (4 vCPU), with qemu-img and Rust installed.
-    runs-on: e2b
-    # A cold run takes about 12 minutes; a test that hangs ends the job here, not at GitHub's
-    # six hours.
-    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    # A test that hangs ends the job here, not at GitHub's six hours; a cold run builds everything.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

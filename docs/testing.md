@@ -375,8 +375,8 @@ cartridges.
 printer on the cable: the install from blank disks to a sign-on, then an IPL of the installed
 disk, a sign-on and a library listing printed on the cable's printer, then a library saved to a
 blank cartridge, the cartridge loaded again from its file, and the library restored from it.  It
-takes about fifteen minutes on a fast host, on one processor as well as on many, and is the pack the
-`ipl` workflow runs.  It needs the V1R1 distribution tape.
+takes about fifteen minutes on a fast host, on one processor as well as on many.  It needs the V1R1
+distribution tape.
 
 The install of a B10 asks for its model-unique tape.  Every B10 pack loads the stand-in that
 `solstice init` leaves in the machine (`media mulic = in machine
