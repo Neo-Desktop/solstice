@@ -10,7 +10,7 @@
 //!     solstice media DIR --diskette load M1|M2 /path/to/magazine/   (a System/38's magazine)
 //!     solstice media DIR --diskette load M1.3|S1 /path/to/diskette.imd   (one slot's diskette)
 //!     solstice media DIR --diskette eject M1|M2|M1.3|S1|S2|S3
-//!     solstice media mk-s38-aipl-floppy TAPE.tap OUT.imd    (no machine: the AIPL floppy made from a tape)
+//!     solstice media mk-s38-aipl-floppy TAPE.tap|TAPE.aws OUT.imd    (no machine: the AIPL floppy made from a tape)
 //!     solstice media mk-blank-diskette FORMAT OUT.imd       (no machine: a blank diskette, format 1, 2d-256, 2d-512 or 2d-1k)
 //!     solstice media mk-text-tape OUT.tap|OUT.aws            (no machine: a labeled reel of text records, for tests)
 //! ```
@@ -752,7 +752,7 @@ pub(crate) fn imd_stamp() -> String {
     format!("{:02}/{:02}/{:04} {}", n.day, n.month, n.year, &time[..time.len().min(8)])
 }
 
-/// `solstice media mk-s38-aipl-floppy TAPE.tap OUT.imd`: the System/38's AIPL floppy (the
+/// `solstice media mk-s38-aipl-floppy TAPE.tap|TAPE.aws OUT.imd`: the System/38's AIPL floppy (the
 /// installation diskette) made from the CPF distribution tape (`solstice_media::s38_install`),
 /// dated today, written whole as its ImageDisk file.
 pub fn cmd_media_mk_s38_aipl_floppy(tape: &str, out: &str) -> i32 {

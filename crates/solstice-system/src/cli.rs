@@ -686,7 +686,7 @@ pub fn cmd_media(machine: &str, tape: bool, action: &str, path: Option<&str>) ->
     crate::media::cmd_media(machine, tape, action, path)
 }
 
-/// `solstice media mk-s38-aipl-floppy TAPE.tap OUT.imd`: the System/38's AIPL floppy (the
+/// `solstice media mk-s38-aipl-floppy TAPE.tap|TAPE.aws OUT.imd`: the System/38's AIPL floppy (the
 /// installation diskette), built from the CPF distribution tape.
 pub fn cmd_media_mk_s38_aipl_floppy(tape: &str, out: &str) -> i32 {
     crate::media::cmd_media_mk_s38_aipl_floppy(tape, out)
@@ -962,7 +962,7 @@ pub(crate) const USAGE: &str = "usage: solstice init DIR [--chassis CHASSIS.toml
                           | switches LR[M] | load   (a System/38's operator/service panel)
        solstice media DIR [--tape] load PATH | eject | status
        solstice media DIR --diskette load M1|M2 MAGAZINE-DIR|DISKETTE.imd | load M1.1-M2.10|S1|S2|S3 DISKETTE.imd | eject PLACE   (a System/38's)
-       solstice media mk-s38-aipl-floppy TAPE.tap OUT.imd   (the System/38's AIPL floppy for the CPF install, made from the CPF tape)
+       solstice media mk-s38-aipl-floppy TAPE.tap|TAPE.aws OUT.imd   (the System/38's AIPL floppy for the CPF install, made from the CPF tape)
        solstice media mk-blank-diskette FORMAT OUT.imd      (a blank System/38 diskette: format 1, 2d-256, 2d-512 or 2d-1k)
        solstice media mk-text-tape OUT.tap|OUT.aws   (a labeled reel of text records, for tests: SIMH or AWSTAPE by the name)
        solstice snapshot DIR [--stop] [reason...]
@@ -1441,9 +1441,9 @@ pub fn main(args: Vec<String>, ext: &mut dyn Extension) -> i32 {
             }
             // `media mk-s38-aipl-floppy TAPE OUT`: no machine, a diskette made from a tape
             if machine.as_deref() == Some("mk-s38-aipl-floppy") {
-                let (Some(tape_path), Some(out)) = (action, path) else { return usage("media mk-s38-aipl-floppy TAPE.tap OUT.imd") };
+                let (Some(tape_path), Some(out)) = (action, path) else { return usage("media mk-s38-aipl-floppy TAPE.tap|TAPE.aws OUT.imd") };
                 if tape || diskette {
-                    return usage("media mk-s38-aipl-floppy TAPE.tap OUT.imd (no --tape or --diskette: the tape is named)");
+                    return usage("media mk-s38-aipl-floppy TAPE.tap|TAPE.aws OUT.imd (no --tape or --diskette: the tape is named)");
                 }
                 return cmd_media_mk_s38_aipl_floppy(&tape_path, &out);
             }

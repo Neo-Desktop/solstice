@@ -22,8 +22,11 @@
 //!   every data sector neither file reaches holds the byte the diskette's initialization
 //!   leaves, X'B7'.
 
-use solstice_formats::ebcdic;
-use solstice_formats::sna;
+use std::fs::File;
+use std::io;
+use std::path::Path;
+
+use solstice_formats::{ebcdic, sna, tape};
 
 /// The label track's sector size and count.
 const LABEL_SECTOR: usize = 128;
@@ -59,34 +62,6 @@ pub struct Built {
 
 // ---- the tape -------------------------------------------------------------------------------
 
-/// A SIMH tape image's records in order: `None` a tape mark, `Some` a record's bytes.  Either
-/// framing is read -- SIMH's, a pad byte after an odd-length record, or none -- each record
-/// telling by the length word that closes it.
-pub fn tape_records(tap: &[u8]) -> Result<Vec<Option<&[u8]>>, String> {
-    let word = |at: usize| tap.get(at..at + 4).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]));
-    let mut out = Vec::new();
-    let mut at = 0usize;
-    while let Some(w) = word(at) {
-        if w == 0 {
-            out.push(None);
-            at += 4;
-            continue;
-        }
-        if w == 0xFFFF_FFFF {
-            break;
-        }
-        let n = (w & 0x00FF_FFFF) as usize;
-        let data = tap.get(at + 4..at + 4 + n).ok_or_else(|| format!("a record of {n} bytes at {at:#x} runs past the end of the tape image"))?;
-        // the closing word: after the data, or after the pad byte SIMH puts after odd data
-        let close = [at + 4 + n, at + 4 + n + (n & 1)].into_iter().find(|&c| word(c) == Some(w)).ok_or_else(|| {
-            format!("the record of {n} bytes at {at:#x} is not closed by its length word: not a SIMH tape image")
-        })?;
-        out.push(Some(data));
-        at = close + 4;
-    }
-    Ok(out)
-}
-
 /// A save tape's block as the load/dump stream holds it: expanded when it is SNA-compressed
 /// into whole 512-byte pages, as it is itself otherwise.
 pub fn block(record: &[u8]) -> Vec<u8> {
@@ -97,20 +72,30 @@ pub fn block(record: &[u8]) -> Vec<u8> {
 }
 
 /// The save of QSYS: the distribution tape's second file, its data records (not its 80-byte
-/// labels) between the fourth and fifth tape marks, each block expanded, laid end to end.
-pub fn qsys_save(tap: &[u8]) -> Result<Vec<u8>, String> {
+/// labels) between the fourth and fifth tape marks, each block expanded, laid end to end.  The
+/// tape is a SIMH `.tap`, or an AWSTAPE `.aws`.
+pub fn qsys_save(tap: &Path) -> Result<Vec<u8>, String> {
+    // the walk's own refusals name the file
+    let refused = |e: io::Error| match e.kind() {
+        io::ErrorKind::InvalidData => e.to_string(),
+        _ => format!("{}: {e}", tap.display()),
+    };
+    let mut file = File::open(tap).map_err(refused)?;
     let mut out = Vec::new();
     let mut marks = 0;
-    for r in tape_records(tap)? {
-        match r {
-            None => {
+    for r in tape::Walker::open(tap).map_err(refused)? {
+        match r.map_err(refused)? {
+            tape::Record::Mark(_) => {
                 marks += 1;
                 if marks > 4 {
                     break;
                 }
             }
-            Some(data) if marks == 4 && data.len() != 80 => out.extend_from_slice(&block(data)),
-            Some(_) => {}
+            tape::Record::Data(b) if marks == 4 && b.len() != 80 => {
+                let (off, n) = b.whole(tap).map_err(refused)?;
+                out.extend(block(&tape::read_data(&mut file, off, n as usize).map_err(refused)?));
+            }
+            tape::Record::Data(_) => {}
         }
     }
     if marks < 4 {
@@ -251,7 +236,7 @@ pub fn build(genesis: &[u8], installer: &[u8], created: &str) -> Result<Vec<u8>,
 
 /// The diskette from the distribution tape `tap`: the two objects lifted from its save of QSYS
 /// and laid out by [`build`].
-pub fn from_tape(tap: &[u8], created: &str) -> Result<Built, String> {
+pub fn from_tape(tap: &Path, created: &str) -> Result<Built, String> {
     let save = qsys_save(tap)?;
     let objs = objects(&save);
     let mut streams = [&save[..0]; 2];
@@ -265,9 +250,8 @@ pub fn from_tape(tap: &[u8], created: &str) -> Result<Built, String> {
 /// The diskette from the tape image at `tap_path`, written to `out` as its ImageDisk file
 /// (whole, through a temporary name beside it; `stamp` is the file header's date and time,
 /// `DD/MM/YYYY HH:MM:SS`): what went onto it.
-pub fn write_from_tape(tap_path: &std::path::Path, out: &std::path::Path, created: &str, stamp: &str) -> Result<Built, String> {
-    let tap = std::fs::read(tap_path).map_err(|e| format!("{}: {e}", tap_path.display()))?;
-    let built = from_tape(&tap, created)?;
+pub fn write_from_tape(tap_path: &Path, out: &Path, created: &str, stamp: &str) -> Result<Built, String> {
+    let built = from_tape(tap_path, created)?;
     let header = format!("IMD 1.18: {stamp}\r\nThe System/38's installation diskette, made from {}\r\n", tap_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
     let file = solstice_formats::imd::from_raw(solstice_formats::imd::Format::TwoD1K, &built.bytes, &header)?.encode();
     let tmp = out.with_extension(format!("part{}", std::process::id()));
@@ -297,8 +281,8 @@ mod tests {
         o
     }
 
-    /// A tape of a record, then the framing under test.
-    fn tap(records: &[Option<&[u8]>], padded: bool) -> Vec<u8> {
+    /// The diskette made from a SIMH tape of these records, with the pad byte or without.
+    fn made(records: &[Option<&[u8]>], padded: bool) -> Result<Built, String> {
         let mut t = Vec::new();
         for r in records {
             match r {
@@ -315,18 +299,16 @@ mod tests {
             }
         }
         t.extend_from_slice(&[0xFF; 4]);
-        t
+        from_image(&t, "tap")
     }
 
-    #[test]
-    fn a_tape_image_is_read_in_either_framing() {
-        let recs: [Option<&[u8]>; 4] = [Some(b"abc"), None, Some(b"de"), Some(b"f")];
-        for padded in [false, true] {
-            let image = tap(&recs, padded);
-            assert_eq!(tape_records(&image).unwrap(), recs.to_vec(), "padded {padded}");
-        }
-        assert!(tape_records(&[9, 0, 0, 0, 1, 2]).unwrap_err().contains("past the end"));
-        assert!(tape_records(&[1, 0, 0, 0, 1, 2, 0, 0, 0]).unwrap_err().contains("not closed"));
+    /// The diskette made from the tape image `t`, in a file of that extension.
+    fn from_image(t: &[u8], ext: &str) -> Result<Built, String> {
+        let p = std::env::temp_dir().join(format!("solstice-s38-install-{}.{ext}", std::process::id()));
+        std::fs::write(&p, t).unwrap();
+        let built = from_tape(&p, "261027");
+        std::fs::remove_file(&p).unwrap();
+        built
     }
 
     #[test]
@@ -393,16 +375,28 @@ mod tests {
         let a = object("QGENESIST", &[1; 100]);
         let b = object("QINSTALL", &[2; 600]);
         // the volume and file labels, file 1, its trailer labels, file 2's labels, file 2 (the save)
-        let records: Vec<Option<&[u8]>> = vec![Some(&hdr), None, Some(b"file 1"), None, Some(&hdr), None, Some(&hdr), None, Some(&a), Some(&b), None];
-        let built = from_tape(&tap(&records, true), "261027").unwrap();
+        let records: Vec<Option<&[u8]>> = vec![Some(&hdr), None, Some(b"file 01"), None, Some(&hdr), None, Some(&hdr), None, Some(&a), Some(&b), None];
+        let built = made(&records, true).unwrap();
+        assert_eq!(made(&records, false).unwrap(), built, "file 1's odd record has no pad byte");
+        // the same reel as an AWSTAPE image
+        let mut aws = Vec::new();
+        let mut prev = 0;
+        for r in &records {
+            let flags = if r.is_some() { tape::NEW | tape::END } else { tape::MARK };
+            let d = r.unwrap_or(&[]);
+            aws.extend(tape::Header::encode(d.len() as u16, prev, flags));
+            aws.extend_from_slice(d);
+            prev = d.len() as u16;
+        }
+        assert_eq!(from_image(&aws, "aws").unwrap(), built);
         assert_eq!((built.streams, built.objects), ([512, 1024], 2));
         let data = 26 * 128 + 26 * 256;
         assert_eq!(&built.bytes[data..data + 512], &a[..]);
         assert_eq!(&built.bytes[data + 16 * 1024..data + 17 * 1024], &b[..]);
         let short: Vec<Option<&[u8]>> = vec![Some(&hdr), None, Some(b"x"), None];
-        assert!(from_tape(&tap(&short, true), "261027").unwrap_err().contains("no second file"));
+        assert!(made(&short, true).unwrap_err().contains("no second file"));
         let other: Vec<Option<&[u8]>> = vec![Some(&hdr), None, Some(b"x"), None, Some(&hdr), None, Some(&hdr), None, Some(&a), None];
-        assert!(from_tape(&tap(&other, true), "261027").unwrap_err().contains("QINSTALL is not among the 1 objects"));
+        assert!(made(&other, true).unwrap_err().contains("QINSTALL is not among the 1 objects"));
     }
 
     /// The diskette built from a distribution tape against the one SAVSYS wrote on an installed
@@ -417,7 +411,7 @@ mod tests {
         };
         let want = std::fs::read(&disk).unwrap();
         let created = ebcdic::cp037_decode(&want[7 * 128 + 47..7 * 128 + 53]);
-        let built = from_tape(&std::fs::read(&tape).unwrap(), &created).unwrap();
+        let built = from_tape(Path::new(&tape), &created).unwrap();
         if let Ok(out) = std::env::var("SOLSTICE_S38_BUILT_OUT") {
             std::fs::write(out, &built.bytes).unwrap();
         }

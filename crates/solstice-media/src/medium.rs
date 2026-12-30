@@ -922,90 +922,34 @@ impl ObjectDirectory for Directory {
 
 // ---- the load source on a save tape -------------------------------------------------------------
 
-const TAPE_MARK: u64 = 0;
-const TAPE_EOM: u64 = 0xFFFF_FFFF;
-
 /// (offset of the data, length) of the records of file `index` of a SIMH-format tape image (an
 /// AWSTAPE one when named `.aws`): the records between tape marks `2 * index + 1` and
-/// `2 * index + 2` (the file's labels sit before its first mark).  Refused when the container
-/// is not one.
+/// `2 * index + 2` (the file's labels sit before its first mark).  The walk is the tape unit's
+/// own ([`aws::Walker`]), taken no further than the file's end; refused when the container is
+/// not one, or when a record is in more than one AWSTAPE chunk (a save tape's blocks are at
+/// most 32,760 bytes).
 pub fn tape_file_records(tap_path: &Path, index: usize) -> Result<Vec<(u64, u64)>, MediumError> {
-    if aws::is_aws(tap_path) {
-        return aws_file_records(tap_path, index);
-    }
-    let size = std::fs::metadata(tap_path).map_err(|e| io_error(tap_path, e))?.len();
-    let mut fh = File::open(tap_path).map_err(|e| io_error(tap_path, e))?;
+    // the walk's own refusals name the file
+    let refused = |e: io::Error| match e.kind() {
+        io::ErrorKind::InvalidData => MediumError::medium(e.to_string()),
+        _ => io_error(tap_path, e),
+    };
     let want_after = 2 * index + 1;
     let mut marks = 0;
     let mut out = Vec::new();
-    let mut pos = 0u64;
-    while pos + 4 <= size {
-        let word = fh.read_at(pos, 4).map_err(|e| io_error(tap_path, e))?;
-        if word.len() < 4 {
-            break;
-        }
-        let n = le32(&word, 0);
-        if n == TAPE_MARK {
-            marks += 1;
-            pos += 4;
-            if marks > want_after {
-                return Ok(out);
-            }
-            continue;
-        }
-        if n == TAPE_EOM {
-            break;
-        }
-        let n = n & 0x00FF_FFFF;
-        if marks == want_after {
-            out.push((pos + 4, n));
-        }
-        pos += 4 + n + (n & 1) + 4;
-        if pos > size {
-            return Err(MediumError::medium(format!(
-                "{}: a record of {n} bytes at {pos:#x} runs past the end of the file -- not a SIMH tape image",
-                tap_path.display()
-            )));
-        }
-    }
-    if marks <= want_after {
-        return Err(MediumError::medium(format!(
-            "{}: the tape ends before file {} does ({marks} tape mark(s))",
-            tap_path.display(),
-            index + 1
-        )));
-    }
-    Ok(out)
-}
-
-/// The same of an AWSTAPE image ([`aws::walk`]).  A save tape's blocks are at most 32,760
-/// bytes, one chunk each: a record in more than one is refused rather than streamed.
-fn aws_file_records(path: &Path, index: usize) -> Result<Vec<(u64, u64)>, MediumError> {
-    let (records, _end) = aws::walk(path).map_err(|e| MediumError::medium(e.to_string()))?;
-    let want_after = 2 * index + 1;
-    let mut marks = 0;
-    let mut out = Vec::new();
-    for r in records {
-        match r {
+    for r in aws::Walker::open(tap_path).map_err(refused)? {
+        match r.map_err(refused)? {
             aws::Record::Mark(_) => {
                 marks += 1;
                 if marks > want_after {
                     return Ok(out);
                 }
             }
-            aws::Record::Data(c) if marks == want_after => out.push(c.whole().ok_or_else(|| {
-                MediumError::medium(format!(
-                    "{}: the record at offset {:#x} is in {} chunks ({} bytes), longer than any block a save tape carries",
-                    path.display(),
-                    c.at(),
-                    c.0.len(),
-                    c.len()
-                ))
-            })?),
+            aws::Record::Data(b) if marks == want_after => out.push(b.whole(tap_path).map_err(refused)?),
             aws::Record::Data(_) => {}
         }
     }
-    Err(MediumError::medium(format!("{}: the tape ends before file {} does ({marks} tape mark(s))", path.display(), index + 1)))
+    Err(MediumError::medium(format!("{}: the tape ends before file {} does ({marks} tape mark(s))", tap_path.display(), index + 1)))
 }
 
 /// (volume id, file id of the first file) out of the VOL1 and HDR1 labels that open a
@@ -1698,6 +1642,42 @@ mod tests {
         for p in [path, as_tap, simh, long] {
             std::fs::remove_file(p).unwrap();
         }
+    }
+
+    /// Records of odd length, with SIMH's pad byte or without it: the same records, and the
+    /// same as the tape unit reads.
+    #[test]
+    fn odd_length_records_read_in_either_framing_as_the_tape_unit_reads_them() {
+        use solstice_devices::{Tape6382, TapeRead, TapeUnit};
+        let records = vec![vec![1u8; 643], vec![2; 512], vec![3; 311]];
+        let padded = tape("SAVSYS", "QFILEIML", &records);
+        let mut unpadded = tape("SAVSYS", "QFILEIML", &[]);
+        unpadded.truncate(unpadded.len() - 12); // drop the closing marks
+        for r in &records {
+            let n = (r.len() as u32).to_le_bytes();
+            unpadded.extend([&n[..], r, &n].concat());
+        }
+        unpadded.extend([0; 12]);
+        assert_eq!(padded.len(), unpadded.len() + 2);
+        for (tag, image) in [("odd-padded.tap", padded), ("odd-unpadded.tap", unpadded)] {
+            let path = write(tag, &image);
+            let got: Vec<Vec<u8>> = tape_file_records(&path, 0).unwrap().iter().map(|&(off, n)| image[off as usize..(off + n) as usize].to_vec()).collect();
+            assert_eq!(got, records, "{tag}");
+            let mut drive = Tape6382::with_media(&path).unwrap();
+            drive.space(1, true).unwrap();
+            for r in &records {
+                assert_eq!(drive.read_forward(1024).unwrap(), TapeRead::Block { data: r.clone(), overlength: None }, "{tag}");
+            }
+            std::fs::remove_file(path).unwrap();
+        }
+        // a record its trailer does not close is refused, as the unit refuses it
+        let mut torn = tape("SAVSYS", "QFILEIML", &records);
+        let at = 3 * 88 + 4 + 4 + 643 + 1;
+        torn[at] ^= 1;
+        let path = write("torn.tap", &torn);
+        assert!(tape_file_records(&path, 0).unwrap_err().message.contains("has header length 643 but trailer"));
+        assert!(Tape6382::with_media(&path).unwrap_err().to_string().contains("has header length 643 but trailer"));
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
