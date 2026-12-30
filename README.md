@@ -190,7 +190,7 @@ to SLV2K).
 To install CPF, an **AIPL floppy** is also needed: the installation diskette the alternate IPL
 starts from.  No archived image of that floppy is available.  However, it is possible to
 fabricate one from the contents of the CPF tape, which carries the programs the floppy holds.
-To break this chicken-and-egg problem, `solstice media mk-s38-aipl-floppy TAPE.tap OUT.imd`
+To break this chicken-and-egg problem, `solstice media mk-s38-aipl-floppy TAPE.tap|TAPE.aws OUT.imd`
 makes the floppy image you need to install CPF, from the tape.  You can later make the official
 floppy image by running the SAVSYS command from within CPF.
 
