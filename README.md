@@ -39,7 +39,7 @@ It carries no IBM code and no part of IBM's media: you supply the install discs,
 ## Download
 
 Ready-to-run programs for Linux, macOS and Windows, built from the newest code, are on the
-[latest build](https://github.com/Neo-Desktop/solstice/releases/tag/latest) page.
+[latest build](../../releases/tag/latest) page.
 [Automated builds](docs/automated-builds.md) tells you which one to choose.
 
 ## Build

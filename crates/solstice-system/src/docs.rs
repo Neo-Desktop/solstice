@@ -111,6 +111,10 @@ fn every_link_lands_on_a_page_and_a_heading() {
             if target.starts_with("http://") || target.starts_with("https://") {
                 continue;
             }
+            // the repository's releases, relative to its pages on the host: no file of the tree
+            if target.starts_with("../../releases/") {
+                continue;
+            }
             checked += 1;
             let (file, heading) = target.split_once('#').map_or((target.as_str(), None), |(f, h)| (f, Some(h)));
             let path = if file.is_empty() { PathBuf::from(name) } else { dir.join(file) };

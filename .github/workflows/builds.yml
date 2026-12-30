@@ -119,7 +119,7 @@ jobs:
           cat > notes.md <<NOTES
           The newest build of \`main\`, made automatically from commit $GITHUB_SHA on $(date -u '+%Y-%m-%d %H:%M UTC').
 
-          This build is not a versioned release. Each new build replaces it.
+          This build is not a versioned release, and has the latest code on main.
 
           [How to choose and check a download]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/automated-builds.md)
           NOTES

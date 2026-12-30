@@ -9,8 +9,8 @@ Download the archive for your host from the `latest` release. The name of each a
 change between builds, so a script can use a fixed address:
 
 ```sh
-curl -LO https://github.com/Neo-Desktop/solstice/releases/download/latest/solstice-linux-x86_64.tar.gz
-curl -LO https://github.com/Neo-Desktop/solstice/releases/download/latest/SHA256SUMS
+curl -LO https://github.com/solstice-project/solstice/releases/download/latest/solstice-linux-x86_64.tar.gz
+curl -LO https://github.com/solstice-project/solstice/releases/download/latest/SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 tar -xzf solstice-linux-x86_64.tar.gz
 solstice-linux-x86_64/solstice --version
