@@ -48,7 +48,9 @@ jobs:
           # GitHub has no ppc64le runner: a cross build, whose program qemu starts.
           - { name: linux-ppc64le, os: ubuntu-24.04, target: powerpc64le-unknown-linux-gnu,
               emulator: qemu-ppc64le -L /usr/powerpc64le-linux-gnu }
-          - { name: macos-aarch64, os: macos-26, target: aarch64-apple-darwin }
+          # A cross build on an Intel Mac: GitHub's Apple silicon runners can be too busy to take
+          # the job.  The Intel host cannot start the program, so its form is checked instead.
+          - { name: macos-aarch64, os: macos-26-intel, target: aarch64-apple-darwin, starts: false }
           - { name: macos-x86_64, os: macos-26-intel, target: x86_64-apple-darwin }
           # The C runtime is linked in, so the programs need no Visual C++ redistributable.
           - { name: windows-x86_64, os: windows-2025, target: x86_64-pc-windows-msvc,
@@ -85,7 +87,18 @@ jobs:
           TARGET: ${{ matrix.target }}
           FLAGS: ${{ matrix.rustflags }}
       - name: the program starts
+        if: matrix.starts != false
         run: ${{ matrix.emulator }} crates/target/${{ matrix.target }}/release/solstice --version
+      # macOS refuses an arm64 program without a signature; the linker gives it an ad hoc one.
+      - name: the programs are signed arm64 ones
+        if: matrix.name == 'macos-aarch64'
+        run: |
+          for program in solstice solstice-as400-panel; do
+            lipo "crates/target/$TARGET/release/$program" -verify_arch arm64
+            codesign --verify --verbose "crates/target/$TARGET/release/$program"
+          done
+        env:
+          TARGET: ${{ matrix.target }}
       - name: the archive
         run: scripts/package-build.sh ${{ matrix.target }} solstice-${{ matrix.name }} dist
       - uses: actions/upload-artifact@v7

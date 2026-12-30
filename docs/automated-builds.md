@@ -50,7 +50,9 @@ commit on `main`.
 
 ## How a build is published
 
-1. Each host builds the programs in the `release` profile and starts `solstice --version`.
+1. Each host builds the programs in the `release` profile and starts `solstice --version`. The
+   Apple silicon programs are a cross build on an Intel Mac, which cannot start them. The workflow
+   examines their architecture and signature instead.
 2. `scripts/package-build.sh` makes the archive.
 3. When all hosts are successful, the `publish` job moves the tag `latest` to the commit, and then
    replaces the archives, `SHA256SUMS` and the notes of the release.
