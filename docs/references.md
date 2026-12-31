@@ -155,6 +155,8 @@ reproduced here.
   project) -- the tape unit's cartridges: each record framed by its 32-bit little-endian length
   before and after, data of odd length followed by one pad byte (an image without it is read and
   written without it), a zero word as a tape mark, the high byte of a length as error flags.
+  Filler that a capture leaves after the tape's end of volume (two tape marks or more in a
+  row) is not read.
 * **AWSTAPE tape images** (`.aws`; the P/390's tape container, as the Hercules emulator's
   `tapedev.h` and `awstape.c` document it) -- the tape unit's other cartridge form, and the
   install tape's for an IPL type D: a record in

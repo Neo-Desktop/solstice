@@ -10,7 +10,9 @@
 //! A tape mark is a lone zero word; [`END_OF_MEDIUM`] ends the image.  The high byte of a
 //! length word is error flags, masked off ([`LENGTH_MASK`]); any other marker is refused.  Some
 //! images leave the pad byte out.  The first record of odd length tells which, by where the
-//! word that closes it is, and every later one must agree ([`Framing`]).
+//! word that closes it is, and every later one must agree ([`Framing`]).  Some carry filler
+//! after the tape's end of volume (two tape marks or more in a row), left by the capture: the
+//! tape holds nothing past its end of volume, so bytes there that are no record end the walk.
 //!
 //! **AWSTAPE's `.aws`**, the P/390's, as the Hercules emulator's `tapedev.h` and `awstape.c`
 //! document it.  A record is one or more chunks, each behind a 6-byte header:
@@ -183,6 +185,8 @@ pub struct Walker {
     aws: bool,
     /// Whether a SIMH image pads, once a record of odd length has told.
     padded: Option<bool>,
+    /// The tape marks in a row just walked: two or more are an end of volume.
+    marks: u32,
     done: bool,
 }
 
@@ -197,6 +201,7 @@ impl Walker {
             at: 0,
             aws: is_aws(path),
             padded: None,
+            marks: 0,
             done: false,
         })
     }
@@ -216,8 +221,23 @@ impl Walker {
         }
     }
 
-    /// The next SIMH record; `None` at the end of the file or the end-of-medium word.
+    /// The next SIMH record; `None` at the end of the file, at the end-of-medium word, or at
+    /// bytes that are no record after an end of volume: filler some captures leave there.
+    /// Anywhere else such bytes refuse the image.
     fn simh(&mut self) -> io::Result<Option<Record>> {
+        let end_of_volume = self.marks >= 2;
+        match self.simh_record() {
+            Ok(r) => {
+                self.marks = if matches!(r, Some(Record::Mark(_))) { self.marks + 1 } else { 0 };
+                Ok(r)
+            }
+            Err(e) if end_of_volume && e.kind() == io::ErrorKind::InvalidData => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The next SIMH record, or the refusal of what is there instead.
+    fn simh_record(&mut self) -> io::Result<Option<Record>> {
         let (at, size) = (self.at, self.size);
         let refuse = |what: String| Err(invalid(format!("{}: {what}", self.path.display())));
         if at >= size {
@@ -416,6 +436,29 @@ mod tests {
         refused(&[0, 0, 0, 0, 0, 0, 0, 0x80], "undecoded SIMH marker 0x80000000 at offset 4");
         refused(&[0, 0, 0, 0, 1], "1 stray byte(s) after the last record at offset 4");
         refused(&[0, 0, 0, 9], "not a SIMH .tap image");
+    }
+
+    /// Filler after an end of volume ends the walk at the marks, padded image or not; after a
+    /// single mark, or inside a file, the same bytes refuse the image.
+    #[test]
+    fn filler_after_an_end_of_volume_ends_the_walk() {
+        let filler = [0xFF, 0xFF, 0, 0].repeat(61); // a "65,535-byte record" past the end
+        for (padded, framing) in [(true, Framing::Padded), (false, Framing::Unpadded)] {
+            let p = u64::from(padded);
+            let tape = [simh(&[1; 3], padded), vec![0; 8]].concat();
+            let want = vec![data(0, &[(4, 3)]), Record::Mark(11 + p), Record::Mark(15 + p)];
+            for junk in [&filler[..], &[1, 2, 3], &[0, 0, 0, 0x80]] {
+                let got = walked("filler", "tap", &[&tape[..], junk].concat()).unwrap();
+                assert_eq!(got, (want.clone(), tape.len() as u64, framing), "{junk:?}");
+            }
+            // an empty file's two marks are an end of volume too, and records still follow them
+            let more = [&tape[..], &simh(&[2; 4], padded)[..]].concat();
+            assert_eq!(walked("more", "tap", &more).unwrap().0.len(), 4);
+            // one mark is the end of a file, not of the volume
+            let one = [&simh(&[1; 3], padded)[..], &[0; 4], &filler[..]].concat();
+            let e = walked("one", "tap", &one).unwrap_err();
+            assert!(e.to_string().contains("65535-byte record") && e.to_string().contains("runs past the end"), "{e}");
+        }
     }
 
     /// A reader that stops before the damage never meets it.
