@@ -1127,6 +1127,26 @@ mod tests {
         let _ = fs::remove_file(&path);
     }
 
+    /// What a capture left after the tape's end of volume is not the tape's: the image mounts
+    /// and reads to its marks, where a write would carry on.
+    #[test]
+    fn filler_after_the_end_of_volume_is_not_the_tapes() {
+        let mut bytes = rec(&label("VOL1FILLER"));
+        bytes.extend(rec(&[7u8; 311]));
+        bytes.extend([TM, TM].concat());
+        let tape_end = bytes.len() as u64;
+        bytes.extend([0xFF, 0xFF, 0, 0].repeat(61));
+        let path = fake_tap("filler", &bytes);
+        let mut d = Tape6382::with_media(&path).unwrap();
+        assert_eq!((d.records(), d.volume(), d.end), (4, Some("FILLER"), tape_end));
+        assert_eq!(block_of(d.read_forward(80).unwrap()).len(), 80);
+        assert_eq!(block_of(d.read_forward(MAX_BLOCK).unwrap()), vec![7u8; 311]);
+        assert_eq!(d.read_forward(80).unwrap(), TapeRead::Mark);
+        assert_eq!(d.read_forward(80).unwrap(), TapeRead::Mark);
+        assert_eq!(d.read_forward(80).unwrap(), TapeRead::EndOfData);
+        let _ = fs::remove_file(&path);
+    }
+
     /// An image without SIMH's pad byte reads record by record, and a write on it keeps that
     /// framing.
     #[test]
