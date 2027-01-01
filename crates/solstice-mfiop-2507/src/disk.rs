@@ -28,7 +28,7 @@ pub trait BlockStore {
         let mut sector = [0u8; SECTOR];
         for lba in 0..self.sectors() {
             self.read(lba, &mut sector)?;
-            if sector.iter().any(|&b| b != 0) {
+            if sector != [0; SECTOR] {
                 self.write(lba, &[0; SECTOR])?;
             }
         }

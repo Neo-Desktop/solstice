@@ -3,7 +3,7 @@
 //! PowerPC numbers the terminal requests and flags as BSD does (asm/ioctls.h, asm/termbits.h)
 //! and its control characters its own way, and puts an ioctl's "write" direction at bit 31,
 //! not bit 30; Linux elsewhere (x86-64, AArch64) has the generic numbering.  This file is the
-//! one place a CPU is matched.
+//! one place a CPU is matched for its numbers (`simd` matches it for its instructions).
 
 // A family's numbers are listed whole; a build (a feature, a CPU) uses some of them.
 #![allow(dead_code)]

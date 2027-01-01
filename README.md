@@ -36,6 +36,12 @@ It carries no IBM code and no part of IBM's media: you supply the install discs,
   with `clang`.
 * **A TN5250 client** to use the console.
 
+## Download
+
+Ready-to-run programs for Linux, macOS and Windows, built from the newest code, are on the
+[latest build](https://github.com/solstice-project/solstice/releases/tag/latest) page.
+[Automated builds](docs/automated-builds.md) tells you which one to choose.
+
 ## Build
 
 ```sh
@@ -407,6 +413,10 @@ demand: it pays only for what the system touches.
 * [references.md](docs/references.md) -- the architecture and device references the machine follows.
 * [testing.md](docs/testing.md) -- `solstice-qa`: a release's whole install run unattended from a
   written procedure, and the nightly workflow that runs it.
+* [automated-builds.md](docs/automated-builds.md) -- the programs built from `main`: the archives, when
+  they are built and how they are published.
+* [simd.md](docs/simd.md) -- the vector instructions of the host's CPU: where they are used, and how
+  to measure them.
 * [contributing.md](docs/contributing.md) -- how to build and test, and how a change is described.
 
 ## Acknowledgements

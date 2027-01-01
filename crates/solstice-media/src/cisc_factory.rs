@@ -189,7 +189,7 @@ fn card_load_in(data: &[u8], lid: u32) -> Result<Vec<u8>, String> {
     let mark = ebcdic("VPD", 3);
     let mut found: Option<(&[u8], usize, u64)> = None;
     let mut at = 0;
-    while let Some(k) = data[at..].windows(3).position(|x| x == mark.as_slice()) {
+    while let Some(k) = solstice_host::simd::find(&data[at..], &mark) {
         let rec = at + k;
         at = rec + 1;
         let Some(rec) = rec.checked_sub(0x19) else { continue };

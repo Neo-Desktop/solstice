@@ -416,7 +416,7 @@ fn copy_and_fold(src: &mut DasdImage, dst: &mut DasdImage, layers: &mut Chain, b
         let n = ((bytes - at) as usize).min(buf.len());
         src.read_at(at, &mut buf[..n])?;
         for (i, block) in buf[..n].chunks(BLOCK).enumerate() {
-            if block.iter().any(|b| *b != 0) {
+            if !solstice_host::simd::is_zero(block) {
                 dst.write_at(at + (i * BLOCK) as u64, block)?;
             }
         }

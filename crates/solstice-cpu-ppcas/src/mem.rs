@@ -299,6 +299,7 @@ impl Memory {
 // -- the state file (`solstice_formats::state`)
 
 use solstice_formats::state::{Reader, StateError, Writer};
+use solstice_host::simd::is_zero;
 
 /// `[ptr, ptr + len)` as the state file keeps a buffer: one bit per 4 KB page (set = the page
 /// holds a non-zero byte), then each such page's bytes.  An all-zero page costs a bit.
@@ -307,7 +308,7 @@ fn save_buffer(w: &mut Writer, buf: &[u8]) {
     let mut bitmap = vec![0u8; (pages + 7) / 8];
     let chunks: Vec<&[u8]> = buf.chunks(PAGE_SIZE as usize).collect();
     for (i, c) in chunks.iter().enumerate() {
-        if c.iter().any(|&b| b != 0) {
+        if !is_zero(c) {
             bitmap[i / 8] |= 1 << (i % 8);
         }
     }
@@ -330,7 +331,7 @@ fn load_buffer(r: &mut Reader, buf: &mut [u8]) -> Result<(), StateError> {
     for (i, c) in buf.chunks_mut(PAGE_SIZE as usize).enumerate() {
         if bitmap[i / 8] & (1 << (i % 8)) != 0 {
             c.copy_from_slice(r.take(c.len())?);
-        } else if c.iter().any(|&b| b != 0) {
+        } else if !is_zero(c) {
             c.fill(0);
         }
     }

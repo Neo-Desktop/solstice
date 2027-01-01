@@ -1374,7 +1374,7 @@ impl Qcow2 {
         let cur = self.entry_in(&l1, ci);
         self.l1 = l1;
         let cur = cur?;
-        let blank = piece.iter().all(|b| *b == 0);
+        let blank = solstice_host::simd::is_zero(piece);
         let whole = in_c == 0 && piece.len() == self.cluster_len(ci);
         if let Cluster::Data { offset } = cur {
             if self.count(offset) == 1 && !blank {
@@ -1387,7 +1387,7 @@ impl Qcow2 {
                 Cluster::Unallocated => {
                     let mut was = vec![0u8; piece.len()];
                     below(ci * self.cs + in_c as u64, &mut was)?;
-                    if was.iter().all(|b| *b == 0) {
+                    if solstice_host::simd::is_zero(&was) {
                         return Ok(());
                     }
                 }
@@ -1396,7 +1396,7 @@ impl Qcow2 {
         }
         let mut buf = if whole { vec![0u8; piece.len()] } else { self.content(ci, cur, below)? };
         buf[in_c..in_c + piece.len()].copy_from_slice(piece);
-        if buf.iter().all(|b| *b == 0) {
+        if solstice_host::simd::is_zero(&buf) {
             return self.place(ci, cur, None, below);
         }
         if let Cluster::Data { offset } = cur {

@@ -492,7 +492,7 @@ pub fn linked_functions(path: &Path, directory: &StaticDirectory, name: &str, pr
             e.insert(segment_bytes(path, directory, seg, profile)?);
         }
         let code = &segs[&seg];
-        let end = code.get(off..).and_then(|rest| rest.windows(4).position(|w| w == desc.traceback_mark)).map(|n| off + n);
+        let end = code.get(off..).and_then(|rest| solstice_host::simd::find(rest, &desc.traceback_mark)).map(|n| off + n);
         let Some(end) = end.filter(|end| *end > off) else {
             return refuse(format!("the function {name} at {ea:#x} has no traceback marker after it"));
         };
@@ -691,7 +691,7 @@ pub fn fitted<'a>(label: &str, data: &'a [u8], size: u64) -> Result<&'a [u8], Me
         return Ok(data);
     }
     if n > size {
-        if data[size as usize..].iter().all(|b| *b == 0) {
+        if solstice_host::simd::is_zero(&data[size as usize..]) {
             return Ok(&data[..size as usize]);
         }
         return not_placeable(format!(
@@ -1120,21 +1120,10 @@ pub struct Block {
 /// Every offset `needle` is at in `data`, the next looked for past the one found.
 fn find_all(data: &[u8], needle: &[u8]) -> Vec<usize> {
     let mut out = Vec::new();
-    let (Some(first), n) = (needle.first(), needle.len()) else { return out };
     let mut at = 0;
-    while at + n <= data.len() {
-        match data[at..=data.len() - n].iter().position(|b| b == first) {
-            Some(k) => {
-                let i = at + k;
-                if &data[i..i + n] == needle {
-                    out.push(i);
-                    at = i + n;
-                } else {
-                    at = i + 1;
-                }
-            }
-            None => break,
-        }
+    while let Some(k) = solstice_host::simd::find(&data[at..], needle) {
+        out.push(at + k);
+        at += k + needle.len();
     }
     out
 }

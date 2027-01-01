@@ -19,6 +19,7 @@
 //! * [`display`]: whether a window has a display to go to, and the environment that names one.
 //! * [`dylib`]: a shared library, opened by name, and its functions.
 //! * [`random`]: random bytes, fit for a secret.
+//! * [`simd`]: loops over many bytes, on the vector and SHA-256 instructions of this CPU.
 //! * [`sysinfo`]: the host's kernel, load, memory and processor; this process's memory.
 //! * [`memory`]: large zeroed memory for a guest's main store, on huge pages where the host has them.
 //! * [`thread`]: the calling thread's timer slack.
@@ -39,6 +40,7 @@ pub mod net;
 pub mod platform;
 pub mod process;
 pub mod random;
+pub mod simd;
 pub mod sysinfo;
 pub mod term;
 pub mod thread;
