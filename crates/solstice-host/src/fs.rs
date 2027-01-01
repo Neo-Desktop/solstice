@@ -88,7 +88,7 @@ pub fn copy_sparse(src: &std::path::Path, dst: &std::path::Path) -> std::io::Res
         while left > 0 {
             let n = left.min(buf.len() as u64) as usize;
             from.read_exact(&mut buf[..n])?;
-            if buf[..n].iter().all(|b| *b == 0) {
+            if crate::simd::is_zero(&buf[..n]) {
                 // the copy, its length set, already reads zeros here: leave it a hole
                 to.seek(SeekFrom::Current(n as i64))?;
             } else {

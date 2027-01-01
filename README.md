@@ -415,6 +415,8 @@ demand: it pays only for what the system touches.
   written procedure, and the nightly workflow that runs it.
 * [automated-builds.md](docs/automated-builds.md) -- the programs built from `main`: the archives, when
   they are built and how they are published.
+* [simd.md](docs/simd.md) -- the vector instructions of the host's CPU: where they are used, and how
+  to measure them.
 * [contributing.md](docs/contributing.md) -- how to build and test, and how a change is described.
 
 ## Acknowledgements

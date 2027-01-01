@@ -10,6 +10,7 @@ use super::{check, convert, prog, real, Bus, Fault, StoreBy, SysImpi, M48, R};
 use crate::address::VirtualAddress;
 use crate::decode::character::Character;
 use crate::decode::types::{Imm4, Mask, Storage, Target};
+use solstice_host::simd::{first_difference, first_other, is_zero};
 
 /// Which of the two byte-string logical operations (ALC adds, SLC subtracts).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +34,20 @@ fn logic_bytes(a: &[u8], b: &[u8], op: AddSub) -> (Vec<u8>, u8) {
     }
     let cc = if carry != 0 { 2 } else { 0 } + if out.iter().any(|&x| x != 0) { 1 } else { 0 };
     (out, cc)
+}
+
+/// Finds the first byte where two strings are different, the shorter extended with `pad`.
+///
+/// Returns `None` when they are equal.
+///
+/// # Parameters
+/// * `a`, `b`: the strings.
+/// * `pad`: the byte that the shorter string continues with.
+fn first_padded_difference(a: &[u8], b: &[u8], pad: u8) -> Option<usize> {
+    let common = a.len().min(b.len());
+    // past the common length one of the two is empty, and the other is compared with the pad
+    let rest = if a.len() > common { &a[common..] } else { &b[common..] };
+    first_difference(a, b).or_else(|| first_other(rest, pad).map(|k| common + k))
 }
 
 /// Whether the signed value `v` fits in `n` bytes (1 to 16).
@@ -132,15 +147,11 @@ impl<B: Bus, O: Observer> SysImpi<B, O> {
                 // for the entire field' (fetching at its address 0 would fault)
                 let p = if n1 == 0 { Vec::new() } else { self.rd(v1, n1 as usize)? };
                 let q = if n2 == 0 { Vec::new() } else { self.rd(v2, n2 as usize)? };
-                let (mut k, mut cc) = (0u64, Cc::new(0));
-                while k < n1.max(n2) {
-                    let (c1, c2) = (*p.get(k as usize).unwrap_or(&pad), *q.get(k as usize).unwrap_or(&pad));
-                    if c1 != c2 {
-                        cc = Cc::compare(c1, c2);
-                        break;
-                    }
-                    k += 1;
-                }
+                let byte = |s: &[u8], k: usize| s.get(k).copied().unwrap_or(pad);
+                let (k, cc) = match first_padded_difference(&p, &q, pad) {
+                    Some(k) => (k as u64, Cc::compare(byte(&p, k), byte(&q, k))),
+                    None => (n1.max(n2), Cc::new(0)),
+                };
                 for (at, n, v) in [(a1, n1, v1), (a2, n2, v2)] {
                     if k >= n {
                         self.wr(at, &[0; 8])?;
@@ -321,7 +332,7 @@ impl<B: Bus, O: Observer> SysImpi<B, O> {
                     // byte k the operands' base registers are advanced by k and the length
                     // register is left n - k (n = its value before): the base registers then
                     // address the differing byte.
-                    let k = a.iter().zip(&b).position(|(p, q)| p != q).unwrap_or(n) as u64;
+                    let k = first_difference(&a, &b).unwrap_or(n) as u64;
                     let (b1, b2) = (op1.base, op2.base);
                     self.cpu.b[b1.index()] = (self.cpu.b[b1.index()] + k) & M48;
                     if b2 != b1 {
@@ -351,7 +362,7 @@ impl<B: Bus, O: Observer> SysImpi<B, O> {
                     })
                     .collect();
                 self.wr(a1, &r)?;
-                self.cpu.cc = Cc::new(r.iter().any(|&c| c != 0) as u8);
+                self.cpu.cc = Cc::new(!is_zero(&r) as u8);
             }
             Character::Alc { op1, op2, len } | Character::Slc { op1, op2, len } => {
                 let (l, a1, a2) = (len.byte(), self.ea_of(op1), self.ea_of(op2));
@@ -1329,6 +1340,54 @@ mod tests {
         c.set_rb(ByteReg::new(0xD), 0x03);
         c.execute(0xA9, &[0xA9, 0xDF, 0x90, 0x00, 0x00, 0x00]).unwrap();
         assert_eq!((c.rb(ByteReg::new(0xD)), c.cpu.cc.bits()), (3, 1), "not in the first 4");
+    }
+
+    /// EA CLCL (SC21 p.10-66): the first difference sets the CC and both descriptors go past
+    /// the equal part; the shorter operand continues with the pad; an operand used up has a
+    /// descriptor of zeros.
+    #[test]
+    fn clcl_stops_at_the_first_difference_and_pads_the_shorter_operand() {
+        const DESCRIPTORS: [usize; 2] = [0x20000, 0x20008];
+        const OPERANDS: [usize; 2] = [0x30000, 0x50000];
+        // op1's length, op2's, the byte of op1 that is changed and its value;
+        // the CC, and how many bytes were equal
+        for (n1, n2, changed, cc, equal) in [
+            (300, 300, None, 0, 300),
+            (300, 300, Some((130, 0x3F)), 1, 130),
+            (300, 300, Some((299, 0x41)), 2, 299),
+            (65536, 65536, Some((65535, 0x41)), 2, 65535),
+            (300, 100, None, 0, 300),
+            (300, 100, Some((200, 0x3F)), 1, 200),
+            (100, 300, Some((99, 0x41)), 2, 99),
+            (0, 300, None, 0, 300),
+        ] {
+            let mut c = sys(0);
+            for (k, n) in [n1, n2].into_iter().enumerate() {
+                let (d, at) = (DESCRIPTORS[k], OPERANDS[k]);
+                c.cpu.mem.bytes[at..at + n].fill(0x40);
+                if n > 0 {
+                    c.cpu.mem.bytes[d..d + 2].copy_from_slice(&((n - 1) as u16).to_be_bytes());
+                    c.cpu.mem.bytes[d + 2..d + 8].copy_from_slice(&(VR | at as u64).to_be_bytes()[2..]);
+                }
+            }
+            if let Some((i, v)) = changed {
+                c.cpu.mem.bytes[OPERANDS[0] + i] = v;
+            }
+            c.cpu.b[13] = VR | DESCRIPTORS[0] as u64;
+            c.execute(0xEA, &[0xEA, 0x40, 0xD0, 0x00, 0xD0, 0x08]).unwrap();
+            let case = format!("{n1} and {n2} bytes, changed {changed:?}");
+            assert_eq!(c.cpu.cc.bits(), cc, "{case}");
+            for (k, n) in [n1, n2].into_iter().enumerate() {
+                let want = if equal >= n {
+                    [0; 8]
+                } else {
+                    let mut d = (VR | (OPERANDS[k] + equal) as u64).to_be_bytes();
+                    d[..2].copy_from_slice(&((n - equal - 1) as u16).to_be_bytes());
+                    d
+                };
+                assert_eq!(c.cpu.mem.bytes[DESCRIPTORS[k]..DESCRIPTORS[k] + 8], want, "operand {} of {case}", k + 1);
+            }
+        }
     }
 
     #[test]

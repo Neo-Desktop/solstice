@@ -7,6 +7,8 @@ use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
+use solstice_host::simd::xor_mask;
+
 pub const BINARY: u8 = 0x2;
 pub const CLOSE: u8 = 0x8;
 pub const PING: u8 = 0x9;
@@ -379,7 +381,9 @@ pub fn frame(opcode: u8, payload: &[u8], mask: [u8; 4]) -> Vec<u8> {
         }
     }
     f.extend_from_slice(&mask);
-    f.extend(payload.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
+    let start = f.len();
+    f.extend_from_slice(payload);
+    xor_mask(&mut f[start..], mask);
     f
 }
 
@@ -420,9 +424,7 @@ pub fn parse(b: &[u8]) -> Result<Option<(bool, u8, Vec<u8>, usize)>, Error> {
     }
     let mut payload = b[at..at + n].to_vec();
     if let Some(m) = mask {
-        for (i, x) in payload.iter_mut().enumerate() {
-            *x ^= m[i % 4];
-        }
+        xor_mask(&mut payload, m);
     }
     Ok(Some((fin, opcode, payload, at + n)))
 }

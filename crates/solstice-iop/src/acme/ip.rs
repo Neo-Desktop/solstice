@@ -165,10 +165,12 @@ pub fn fmt_ip(a: [u8; 4]) -> String {
 }
 
 /// The one's-complement sum of `data` added to `sum`, folded and complemented (RFC 1071).
-pub fn checksum(data: &[u8], mut sum: u32) -> u16 {
-    for c in data.chunks(2) {
-        sum += u16::from_be_bytes([c[0], *c.get(1).unwrap_or(&0)]) as u32;
-    }
+///
+/// # Parameters
+/// * `data`: the bytes to add.  An odd last byte is padded with a zero.
+/// * `sum`: the sum to start from (a pseudo-header's, or 0).
+pub fn checksum(data: &[u8], sum: u32) -> u16 {
+    let mut sum = u64::from(sum) + solstice_host::simd::sum_be16(data);
     while sum >> 16 != 0 {
         sum = (sum & 0xffff) + (sum >> 16);
     }

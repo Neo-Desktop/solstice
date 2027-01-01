@@ -101,7 +101,7 @@ impl Modules {
         }
         let mut p = 0x1100;
         while p + 1 < b.len() {
-            let Some(k) = b[p..].windows(2).position(|w| w == [0x10, 0x7B]) else {
+            let Some(k) = solstice_host::simd::find(&b[p..], &[0x10, 0x7B]) else {
                 break;
             };
             p += k;

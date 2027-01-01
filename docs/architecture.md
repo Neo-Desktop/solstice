@@ -145,7 +145,7 @@ the port declared and unwired, and says why and what would give it a wire.
 The host is a *family*, chosen when the crate is built (`os/mod.rs`, the one place a family is
 chosen; a family it does not know is a build error, not another family's numbers), and within
 it a *variant*: Linux's CPU (x86-64 and AArch64 number the terminal one way, PowerPC another),
-matched only in `os/linux/abi.rs`; AIX's IBM i PASE, which one AIX build runs on as well and
+matched for its numbers only in `os/linux/abi.rs`; AIX's IBM i PASE, which one AIX build runs on as well and
 the program tells apart when it runs (`uname`: OS400; `platform::current()`).  A problem
 package's manifest names the platform (`host.platform`), so a report says which it came from.
 Where a family's answer differs from another's it says so in its API, rather than be made to
@@ -155,6 +155,10 @@ closing any of the process's descriptors of the file releases -- so the run's ow
 never opened again in its process, `session::held_here`).  Each family's structures and numbers are in its own
 `os/<family>/abi.rs`, copied from that system's headers and from no other's; the Unix families
 share their calls (`os/unix/`), never their numbers.
+
+The CPU's vector and SHA-256 instructions are the host's too (`simd`): the workspace calls one
+function for each loop over many bytes, and the crate selects the instructions
+([simd.md](simd.md)).
 
 `crates/solstice-host/tests/boundary.rs` reads every other crate for what only the host crate
 may say -- `std::os` (but for its C types), a foreign-function block, a choice of operating

@@ -126,8 +126,12 @@ pub fn decode(data: &[u8], off: usize, limit: Option<usize>) -> Result<(Vec<u8>,
         }
         let n = length.min(want - out.len());
         let src = out.len() - distance;
-        for i in 0..n {
-            out.push(out[src + i]); // byte at a time: overlapping runs expand
+        if n <= distance {
+            out.extend_from_within(src..src + n);
+        } else {
+            for i in 0..n {
+                out.push(out[src + i]); // byte at a time: overlapping runs expand
+            }
         }
     }
     Ok((out, ulen))

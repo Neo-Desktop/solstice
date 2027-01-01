@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+solstice-host = { path = "../solstice-host" }
 solstice-formats = { path = "../solstice-formats" }
 solstice-bus = { path = "../solstice-bus" }
 solstice-devices = { path = "../solstice-devices" }

@@ -357,7 +357,7 @@ pub fn find(cpu: &Cpu, pattern: &[u8]) -> String {
     let ram = &cpu.mem.ram()[..cpu.ms as usize];
     let mut out = Vec::new();
     let mut i = 0;
-    while let Some(k) = ram[i..].windows(pattern.len()).position(|w| w == pattern) {
+    while let Some(k) = solstice_host::simd::find(&ram[i..], pattern) {
         let r = RealAddress::new((i + k) as u32);
         let page = cpu.page_of_frame(r).map_or("(V=R or no page)".to_string(), |v| format!("{v:012X}"));
         let tag = if cpu.mem.tag(r) { " T" } else { "" };

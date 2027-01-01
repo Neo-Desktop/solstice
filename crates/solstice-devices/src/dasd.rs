@@ -906,7 +906,7 @@ impl DasdImage {
     /// is still a hole.
     pub fn write_at(&mut self, off: u64, data: &[u8]) -> io::Result<()> {
         self.note_write()?;
-        if data.iter().all(|b| *b == 0) {
+        if solstice_host::simd::is_zero(data) {
             return self.clear(off, data.len() as u64);
         }
         store_write(&mut self.store, off, data)
@@ -944,7 +944,7 @@ impl DasdImage {
             self.store.read_at(at, &mut buf[..n])?;
             let Store::Raw(file) = &mut self.store else { unreachable!() };
             for (i, block) in buf[..n].chunks(BLOCK).enumerate() {
-                if block.iter().any(|b| *b != 0) {
+                if !solstice_host::simd::is_zero(block) {
                     file.seek(SeekFrom::Start(at + (i * BLOCK) as u64))?;
                     file.write_all(&ZEROS[..block.len()])?;
                 }
